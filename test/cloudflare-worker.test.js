@@ -5,11 +5,11 @@ import worker, { chooseTeam, handleBotUpdate, isOwnTelegramContact } from "../cl
 
 const botToken = "123456:example-token-for-tests";
 
-function createInitData() {
+function createInitData(user = { id: 123456789, first_name: "Test" }) {
   const fields = new Map([
     ["auth_date", String(Math.floor(Date.now() / 1000))],
     ["query_id", "worker-test"],
-    ["user", JSON.stringify({ id: 123456789, first_name: "Test" })]
+    ["user", JSON.stringify(user)]
   ]);
   const dataCheckString = [...fields.entries()]
     .sort(([left], [right]) => left.localeCompare(right))
@@ -108,7 +108,7 @@ test("Bot stores the sender's own contact before presenting the Mini App", async
   assert.deepEqual(storedContact, ["123456789", "+12025550123"]);
   assert.deepEqual(
     telegramRequests[1].payload.reply_markup.inline_keyboard[0][0].web_app,
-    { url: "https://strangehul1-design.github.io/shock-quiz-registration/?view=register&v=top-admin-contact-20261221" }
+    { url: "https://strangehul1-design.github.io/shock-quiz-registration/?view=register&v=age-check-20261221" }
   );
 });
 
@@ -120,6 +120,7 @@ test("Additional Telegram admin ID can access the admin panel", async () => {
     }
   }), {
     BOT_TOKEN: botToken,
+    ADMIN_TELEGRAM_IDS: "111111111,222222222",
     ADMIN_TELEGRAM_ID_SECOND: "123456789",
     SITE_ORIGIN: "https://strangehul1-design.github.io",
     DB: {
@@ -156,6 +157,34 @@ test("Additional Telegram admin ID can access the admin panel", async () => {
   });
 });
 
+test("Bot explains invalid admin ID configuration instead of silently ignoring /admin", async () => {
+  const originalFetch = globalThis.fetch;
+  const telegramMessages = [];
+  globalThis.fetch = async (url, options) => {
+    telegramMessages.push(JSON.parse(options.body));
+    return new Response(JSON.stringify({ ok: true, result: {} }), { status: 200 });
+  };
+
+  try {
+    await handleBotUpdate({
+      BOT_TOKEN: botToken,
+      ADMIN_TELEGRAM_IDS: "not-a-numeric-id",
+      SITE_URL: "https://strangehul1-design.github.io/shock-quiz-registration/"
+    }, {
+      message: {
+        chat: { id: 123456789, type: "private" },
+        from: { id: 123456789 },
+        text: "/admin"
+      }
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  assert.equal(telegramMessages.length, 1);
+  assert.match(telegramMessages[0].text, /не удалось проверить права администратора/i);
+});
+
 test("Cloudflare registration requires a previously verified Telegram contact", async () => {
   const request = new Request("https://api.example.test/api/register", {
     method: "POST",
@@ -164,7 +193,7 @@ test("Cloudflare registration requires a previously verified Telegram contact", 
       "X-Telegram-Init-Data": createInitData(),
       Origin: "https://strangehul1-design.github.io"
     },
-    body: JSON.stringify({ fullName: "Test User" })
+    body: JSON.stringify({ fullName: "Test User", age: 15 })
   });
   const response = await worker.fetch(request, {
     BOT_TOKEN: botToken,
@@ -184,6 +213,141 @@ test("Cloudflare registration requires a previously verified Telegram contact", 
   assert.equal(response.status, 403);
   assert.match((await response.json()).error, /подтвердите свой контакт/i);
   assert.equal(response.headers.get("Access-Control-Allow-Origin"), "https://strangehul1-design.github.io");
+});
+
+test("Registration rejects an ineligible age and notifies admins without storing the attempt", async () => {
+  const originalFetch = globalThis.fetch;
+  const telegramMessages = [];
+  let registrationInserted = false;
+  globalThis.fetch = async (url, options) => {
+    telegramMessages.push({ url, payload: JSON.parse(options.body) });
+    return new Response(JSON.stringify({ ok: true, result: {} }), { status: 200 });
+  };
+  const env = {
+    BOT_TOKEN: botToken,
+    ADMIN_TELEGRAM_IDS: "987654321",
+    SITE_ORIGIN: "https://strangehul1-design.github.io",
+    DB: {
+      prepare(query) {
+        if (query.includes("FROM verified_contacts")) {
+          return { bind: () => ({ first: async () => ({ phoneNumber: "+12025550123" }) }) };
+        }
+        if (query.includes("SELECT 1 FROM registrations")) {
+          return { bind: () => ({ first: async () => null }) };
+        }
+        if (query.includes("INSERT INTO registrations")) {
+          registrationInserted = true;
+          throw new Error("An ineligible age must not be registered.");
+        }
+        throw new Error(`Unexpected database query: ${query}`);
+      }
+    }
+  };
+
+  try {
+    for (const age of [13, 18]) {
+      const response = await worker.fetch(new Request("https://api.example.test/api/register", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Telegram-Init-Data": createInitData({
+            id: 123456789,
+            first_name: "Test",
+            username: "test_account"
+          }),
+          Origin: env.SITE_ORIGIN
+        },
+        body: JSON.stringify({ fullName: "Test Person", age })
+      }), env);
+
+      assert.equal(response.status, 422);
+      const data = await response.json();
+      assert.match(data.error, /от 14 до 17 лет включительно/i);
+      assert.equal(data.adminNotificationDelivered, true);
+      assert.equal(registrationInserted, false);
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  assert.equal(telegramMessages.length, 2);
+  assert.equal(telegramMessages[0].payload.chat_id, "987654321");
+  assert.match(telegramMessages[0].payload.text, /Имя в заявке: Test Person/);
+  assert.match(telegramMessages[0].payload.text, /Указанный возраст: 13/);
+  assert.match(telegramMessages[0].payload.text, /Имя аккаунта Telegram: Test/);
+  assert.match(telegramMessages[0].payload.text, /Telegram-аккаунт: @test_account/);
+  assert.match(telegramMessages[0].payload.text, /Контакт: \+12025550123/);
+  assert.match(telegramMessages[1].payload.text, /Указанный возраст: 18/);
+  assert.equal(
+    telegramMessages[0].payload.reply_markup.inline_keyboard[0][0].url,
+    "https://t.me/test_account"
+  );
+});
+
+test("Registration accepts both age boundaries", async () => {
+  const originalFetch = globalThis.fetch;
+  const telegramMessages = [];
+  const registrations = [];
+  globalThis.fetch = async (url, options) => {
+    telegramMessages.push(JSON.parse(options.body));
+    return new Response(JSON.stringify({ ok: true, result: {} }), { status: 200 });
+  };
+  const env = {
+    BOT_TOKEN: botToken,
+    ADMIN_TELEGRAM_IDS: "987654321",
+    SITE_ORIGIN: "https://strangehul1-design.github.io",
+    DB: {
+      prepare(query) {
+        if (query.includes("FROM verified_contacts")) {
+          return { bind: () => ({ first: async () => ({ phoneNumber: "+12025550123" }) }) };
+        }
+        if (query.includes("SELECT 1 FROM registrations")) {
+          return { bind: () => ({ first: async () => null }) };
+        }
+        if (query.includes("SELECT capacity, is_open FROM settings")) {
+          return { first: async () => ({ capacity: 32, is_open: 1 }) };
+        }
+        if (query.includes("SELECT team, COUNT(*) AS count FROM registrations")) {
+          return { all: async () => ({ results: [] }) };
+        }
+        if (query.includes("INSERT INTO registrations")) {
+          return {
+            bind: (...values) => ({
+              run: async () => {
+                registrations.push(values);
+                return {};
+              }
+            })
+          };
+        }
+        throw new Error(`Unexpected database query: ${query}`);
+      }
+    }
+  };
+
+  try {
+    for (const age of [14, 17]) {
+      const response = await worker.fetch(new Request("https://api.example.test/api/register", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Telegram-Init-Data": createInitData(),
+          Origin: env.SITE_ORIGIN
+        },
+        body: JSON.stringify({ fullName: "Test User", age })
+      }), env);
+
+      assert.equal(response.status, 201);
+      const { team } = await response.json();
+      assert.ok(["red", "blue", "yellow", "green"].includes(team.id));
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  assert.equal(registrations.length, 2);
+  assert.equal(telegramMessages.length, 2);
+  assert.ok(telegramMessages.every((message) => message.text.includes("Новая регистрация")));
 });
 
 test("Registration completion notifies the participant of the assigned team once", async () => {

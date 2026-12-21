@@ -24,7 +24,12 @@ function createInitData(overrides = {}) {
 
 test("Cloudflare auth accepts valid Telegram Mini App data and rejects tampering", async () => {
   const valid = await verifyTelegramInitData(createInitData(), botToken);
-  assert.deepEqual(valid, { id: "123456789", username: "test_user" });
+  assert.deepEqual(valid, {
+    id: "123456789",
+    username: "test_user",
+    firstName: "Test",
+    lastName: null
+  });
 
   const tampered = new URLSearchParams(createInitData());
   const user = JSON.parse(tampered.get("user"));
@@ -37,7 +42,7 @@ test("Cloudflare auth includes Telegram's signature field in the HMAC check", as
   const initData = createInitData({ signature: "telegram-signature" });
   assert.deepEqual(
     await verifyTelegramInitData(initData, botToken),
-    { id: "123456789", username: "test_user" }
+    { id: "123456789", username: "test_user", firstName: "Test", lastName: null }
   );
 
   const tampered = new URLSearchParams(initData);

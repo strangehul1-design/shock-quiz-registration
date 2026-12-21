@@ -6,7 +6,7 @@ const teams = [
   { id: "yellow", name: "Жёлтая", color: "#ffd84d", emoji: "🟡" },
   { id: "green", name: "Зелёная", color: "#54d99a", emoji: "🟢" }
 ];
-const miniAppVersion = "top-admin-contact-20261221";
+const miniAppVersion = "age-check-20261221";
 const teamNamesGenitive = {
   red: "Красных",
   blue: "Синих",
@@ -37,8 +37,8 @@ function adminIds(env) {
     ...(env.ADMIN_TELEGRAM_IDS || "").split(","),
     env.ADMIN_TELEGRAM_ID_SECOND || ""
   ].map((id) => id.trim()).filter(Boolean))];
-  if (ids.length > 2 || ids.some((id) => !/^\d+$/.test(id))) {
-    throw new Error("ADMIN_TELEGRAM_IDS must contain no more than two numeric Telegram IDs.");
+  if (ids.some((id) => !/^\d+$/.test(id))) {
+    throw new Error("Administrator Telegram IDs must contain only numeric IDs.");
   }
   return ids;
 }
@@ -353,11 +353,27 @@ export async function handleBotUpdate(env, update) {
     return;
   }
 
-  if (!isAdmin(env, telegramId)) {
-    if (["/admin", "/status", "/open", "/close", "/capacity"].includes(command)) {
-      await sendMessage(env, chatId, "Команда доступна только администраторам.");
+  const adminCommands = ["/admin", "/status", "/open", "/close", "/capacity"];
+  if (adminCommands.includes(command)) {
+    let authorized;
+    try {
+      authorized = isAdmin(env, telegramId);
+    } catch (error) {
+      console.error(JSON.stringify({
+        message: "Telegram admin authorization configuration failed",
+        error: error instanceof Error ? error.message : String(error)
+      }));
+      await sendMessage(
+        env,
+        chatId,
+        "Не удалось проверить права администратора. Организатору нужно проверить настройки списка Telegram ID."
+      );
+      return;
     }
-    return;
+    if (!authorized) {
+      await sendMessage(env, chatId, "Команда доступна только администраторам.");
+      return;
+    }
   }
 
   if (command === "/admin") {
@@ -450,6 +466,10 @@ async function route(request, env) {
     if ([...fullName].length < 2 || [...fullName].length > 80) {
       throw Object.assign(new Error("Введите имя или ФИО (от 2 до 80 символов)."), { status: 400 });
     }
+    const age = input.age;
+    if (typeof age !== "number" || !Number.isFinite(age)) {
+      throw Object.assign(new Error("Укажите возраст целым числом."), { status: 400 });
+    }
     const user = await verifyTelegramInitData(
       request.headers.get("X-Telegram-Init-Data") || "",
       env.BOT_TOKEN
@@ -462,6 +482,63 @@ async function route(request, env) {
       throw Object.assign(new Error("Сначала подтвердите свой контакт в чате с ботом."), { status: 403 });
     }
     user.phoneNumber = verifiedContact.phoneNumber;
+    if (!Number.isInteger(age) || age < 14 || age > 17) {
+      const existing = await env.DB.prepare(
+        "SELECT 1 FROM registrations WHERE telegram_id = ?"
+      ).bind(user.id).first();
+      if (existing) throw Object.assign(new Error("Этот Telegram-аккаунт уже зарегистрирован."), { status: 409 });
+
+      const eligibilityMessage = "К участию в квизе допускаются участники от 14 до 17 лет включительно. Если ты указал возраст по ошибке, исправь его и отправь заявку ещё раз.";
+      const accountName = user.username ? `@${user.username}` : "не указан";
+      const accountDisplayName = [user.firstName, user.lastName]
+        .filter(Boolean)
+        .join(" ")
+        .replace(/\s+/g, " ")
+        .slice(0, 129) || "не указано";
+      const adminMessage = [
+        "⚠️ Попытка регистрации: возраст вне допустимого диапазона",
+        `Имя в заявке: ${fullName}`,
+        `Указанный возраст: ${age}`,
+        `Имя аккаунта Telegram: ${accountDisplayName}`,
+        `Telegram-аккаунт: ${accountName}`,
+        `Telegram ID: ${user.id}`,
+        `Контакт: ${user.phoneNumber}`
+      ].join("\n");
+      const telegramProfileUrl = user.username
+        ? `https://t.me/${encodeURIComponent(user.username)}`
+        : `tg://user?id=${encodeURIComponent(user.id)}`;
+      const recipients = adminIds(env);
+      const deliveries = await Promise.allSettled(
+        recipients.map((adminId) => telegramApi(env, "sendMessage", {
+          chat_id: adminId,
+          text: adminMessage,
+          reply_markup: {
+            inline_keyboard: [[{ text: "Открыть профиль Telegram", url: telegramProfileUrl }]]
+          }
+        }))
+      );
+      let adminNotificationDelivered = false;
+      deliveries.forEach((delivery) => {
+        if (delivery.status === "fulfilled") {
+          adminNotificationDelivered = true;
+        } else {
+          console.error(JSON.stringify({
+            message: "Telegram age eligibility notification failed",
+            error: String(delivery.reason)
+          }));
+        }
+      });
+      if (recipients.length === 0) {
+        console.error(JSON.stringify({
+          message: "Telegram age eligibility notification failed",
+          error: "No administrator Telegram IDs are configured."
+        }));
+      }
+      return response({
+        error: eligibilityMessage,
+        adminNotificationDelivered
+      }, 422, {});
+    }
     const registration = await register(env.DB, env, user, fullName);
     return response(registration, 201, {});
   }

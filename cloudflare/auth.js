@@ -129,7 +129,9 @@ export async function verifyTelegramInitData(initData, botToken, now = Date.now(
     if (!user.id) return null;
     return {
       id: String(user.id),
-      username: typeof user.username === "string" ? user.username.slice(0, 64) : null
+      username: typeof user.username === "string" ? user.username.slice(0, 64) : null,
+      firstName: typeof user.first_name === "string" ? user.first_name.slice(0, 64) : null,
+      lastName: typeof user.last_name === "string" ? user.last_name.slice(0, 64) : null
     };
   } catch {
     return null;

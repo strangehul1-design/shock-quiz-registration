@@ -7,6 +7,7 @@ const params = new URLSearchParams(window.location.search);
 const isRegistrationView = params.get("view") === "register";
 const form = document.querySelector("#registration-form");
 const fullNameInput = document.querySelector("#full-name");
+const ageInput = document.querySelector("#age");
 const spinButton = document.querySelector("#spin-button");
 const message = document.querySelector("#registration-message");
 const result = document.querySelector("#registration-result");
@@ -136,6 +137,12 @@ form.addEventListener("submit", async (event) => {
     fullNameInput.focus();
     return;
   }
+  const age = ageInput.valueAsNumber;
+  if (!Number.isFinite(age)) {
+    showMessage("Укажи свой возраст целым числом.");
+    ageInput.focus();
+    return;
+  }
 
   message.textContent = "";
   spinButton.disabled = true;
@@ -149,10 +156,16 @@ form.addEventListener("submit", async (event) => {
         "Content-Type": "application/json",
         "X-Telegram-Init-Data": telegram.initData
       },
-      body: JSON.stringify({ fullName })
+      body: JSON.stringify({ fullName, age })
     });
     const data = await response.json();
-    if (!response.ok) throw new Error(data.error || "Не удалось завершить регистрацию.");
+    if (!response.ok) {
+      const errorMessage = data.error || "Не удалось завершить регистрацию.";
+      if (data.adminNotificationDelivered === false) {
+        throw new Error(`${errorMessage} Организаторам не удалось отправить уведомление. Свяжись с ними по ссылке на сайте.`);
+      }
+      throw new Error(errorMessage);
+    }
     buttonLabel.textContent = "Колесо крутится…";
     spinButton.classList.add("spinning");
     await spinWheel(data.team.id);

@@ -12,7 +12,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=top-admin-contact-20261221">
+    <link rel="stylesheet" href="style.css?v=age-check-20261221">
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
   </head>
   <body>
@@ -71,11 +71,16 @@
               <label for="full-name">Как к тебе обращаться?</label>
               <div class="input-row">
                 <input id="full-name" name="fullName" autocomplete="name" maxlength="80" placeholder="Имя или ФИО" required>
-                <button class="button button-primary spin-button" id="spin-button" type="submit">
-                  <span>Поймать команду</span><span aria-hidden="true">✦</span>
-                </button>
               </div>
-              <p class="form-hint">Сначала поделись своим контактом в чате с ботом. После подтверждения укажи имя и нажми «Поймать команду».</p>
+              <div class="age-field">
+                <label for="age">Сколько тебе лет?</label>
+                <input id="age" class="age-input" name="age" type="number" inputmode="numeric" step="any" autocomplete="off" placeholder="Например, 15" required>
+              </div>
+              <p class="form-hint">Участвовать можно с 14 до 17 лет включительно.</p>
+              <button class="button button-primary spin-button" id="spin-button" type="submit">
+                <span>Поймать команду</span><span aria-hidden="true">✦</span>
+              </button>
+              <p class="form-hint">Сначала поделись своим контактом в чате с ботом. После подтверждения укажи имя и возраст, затем нажми «Поймать команду».</p>
             </form>
             <div class="result" id="registration-result" aria-live="polite"></div>
             <p class="registration-message" id="registration-message" aria-live="polite"></p>
@@ -113,6 +118,6 @@
       </footer>
     </div>
     <script src="config.js?v=top-admin-contact-20261221"></script>
-    <script src="app.js?v=top-admin-contact-20261221"></script>
+    <script src="app.js?v=age-check-20261221"></script>
   </body>
 </html>
