@@ -128,11 +128,20 @@ loginButton.addEventListener("click", () => {
   }
   loginButton.disabled = true;
   window.Telegram.Login.auth(
-    { client_id: Number(config.telegramClientId), scope: ["profile"], nonce: authNonce, lang: "ru" },
+    { client_id: Number(config.telegramClientId), scope: ["profile", "phone"], nonce: authNonce, lang: "ru" },
     (result) => {
       if (!result?.id_token) {
         loginButton.disabled = false;
         showMessage(result?.error ? "Вход отменён. Попробуйте ещё раз." : "Telegram не подтвердил аккаунт.");
+        return;
+      }
+      if (result.user?.phone_number_verified !== true || typeof result.user.phone_number !== "string") {
+        authNonce = null;
+        form.hidden = true;
+        loginPanel.hidden = false;
+        loginButton.disabled = true;
+        showMessage("Для регистрации нужно подтвердить передачу номера телефона через Telegram.");
+        prepareLogin().catch((error) => showMessage(error.message));
         return;
       }
       idToken = result.id_token;

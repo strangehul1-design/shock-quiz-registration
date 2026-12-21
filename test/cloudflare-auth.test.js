@@ -44,28 +44,49 @@ test("Cloudflare auth verifies Telegram OIDC signatures, audience, and nonce", a
   const jwk = { ...publicKey.export({ format: "jwk" }), kid: "test-key", alg: "RS256", use: "sig" };
   const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
   const header = encode({ alg: "RS256", kid: jwk.kid, typ: "JWT" });
-  const claims = encode({
+  const createToken = (payload) => {
+    const claims = encode(payload);
+    const signingInput = `${header}.${claims}`;
+    const signature = sign("RSA-SHA256", Buffer.from(signingInput), privateKey).toString("base64url");
+    return `${signingInput}.${signature}`;
+  };
+  const payload = {
     iss: "https://oauth.telegram.org",
     aud: "client-123",
     sub: "123456789",
     id: 123456789,
     preferred_username: "test_user",
+    phone_number: "+12025550123",
+    phone_number_verified: true,
     nonce: "a".repeat(64),
     iat: Math.floor(Date.now() / 1000),
     exp: Math.floor(Date.now() / 1000) + 3600
-  });
-  const signingInput = `${header}.${claims}`;
-  const signature = sign("RSA-SHA256", Buffer.from(signingInput), privateKey).toString("base64url");
-  const token = `${signingInput}.${signature}`;
+  };
+  const token = createToken(payload);
   const fetcher = async () => new Response(JSON.stringify({ keys: [jwk] }), { status: 200 });
 
   assert.deepEqual(
     await verifyTelegramIdToken(token, "client-123", "a".repeat(64), fetcher),
-    { id: "123456789", username: "test_user" }
+    {
+      id: "123456789",
+      username: "test_user",
+      phoneNumber: "+12025550123",
+      phoneVerified: true
+    }
   );
   assert.equal(await verifyTelegramIdToken(token, "other-client", "a".repeat(64), fetcher), null);
   assert.equal(await verifyTelegramIdToken(token, "client-123", "b".repeat(64), fetcher), null);
+  assert.deepEqual(
+    await verifyTelegramIdToken(
+      createToken({ ...payload, phone_number_verified: false }),
+      "client-123",
+      "a".repeat(64),
+      fetcher
+    ),
+    { id: "123456789", username: "test_user", phoneNumber: null, phoneVerified: false }
+  );
 
+  const [, claims] = token.split(".");
   const tampered = `${header}.${claims}.${Buffer.alloc(256).toString("base64url")}`;
   assert.equal(await verifyTelegramIdToken(tampered, "client-123", "a".repeat(64), fetcher), null);
 });

@@ -16,7 +16,7 @@ function response(data, status, headers) {
 
 function corsHeaders(request, env) {
   const headers = {
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
     "Access-Control-Allow-Headers": "Authorization, Content-Type, X-Telegram-Bot-Api-Secret-Token",
     "Vary": "Origin"
   };
@@ -35,6 +35,18 @@ function adminIds(env) {
 
 function isAdmin(env, telegramId) {
   return adminIds(env).includes(String(telegramId));
+}
+
+function normalizePhone(value) {
+  if (value === null || value === "") return null;
+  if (typeof value !== "string") {
+    throw Object.assign(new Error("Укажите телефон в международном формате."), { status: 400 });
+  }
+  const phone = value.trim().replace(/[ ()-]/g, "");
+  if (!/^\+?[1-9]\d{6,14}$/.test(phone)) {
+    throw Object.assign(new Error("Укажите корректный телефон в международном формате."), { status: 400 });
+  }
+  return phone;
 }
 
 async function telegramApi(env, method, payload) {
@@ -140,9 +152,10 @@ async function register(db, env, user, fullName) {
 
     try {
       await db.prepare(`
-        INSERT INTO registrations (telegram_id, full_name, username, team, created_at)
-        VALUES (?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-      `).bind(user.id, fullName, user.username, team.id).run();
+        INSERT INTO registrations (
+          telegram_id, full_name, username, phone_number, phone_verified, team, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      `).bind(user.id, fullName, user.username, user.phoneNumber, 1, team.id).run();
     } catch (error) {
       const message = String(error.message || error);
       if (message.includes("ALREADY_REGISTERED") || message.includes("UNIQUE constraint failed")) {
@@ -164,6 +177,7 @@ async function register(db, env, user, fullName) {
       `Участник: ${fullName}`,
       `Telegram: ${username}`,
       `Telegram ID: ${user.id}`,
+      `Телефон: ${user.phoneNumber}`,
       `Команда: ${team.emoji} ${team.name}`,
       `Время: ${new Date().toLocaleString("ru-RU", { timeZone: "Europe/Moscow" })}`
     ].join("\n");
@@ -292,6 +306,7 @@ function userFriendlySettingsError(error) {
   if (message.includes("REGISTRATION_FULL")) {
     return "Все места уже заняты. Увеличьте лимит, чтобы открыть регистрацию.";
   }
+  if (message.includes("TEAM_FULL")) return "Эта команда уже достигла лимита. Выберите другую команду.";
   return "Не удалось изменить настройки. Проверьте конфигурацию сервера.";
 }
 
@@ -329,6 +344,9 @@ async function route(request, env) {
       input.nonce
     );
     if (!user) throw Object.assign(new Error("Не удалось подтвердить Telegram-аккаунт."), { status: 401 });
+    if (!user.phoneVerified || !user.phoneNumber) {
+      throw Object.assign(new Error("Подтвердите передачу номера телефона в окне входа Telegram."), { status: 400 });
+    }
     const nonceResult = await env.DB.prepare(
       "DELETE FROM auth_nonces WHERE nonce_hash = ? AND expires_at > unixepoch()"
     ).bind(await hashAuthValue(input.nonce)).run();
@@ -374,10 +392,73 @@ async function route(request, env) {
   if (url.pathname === "/api/admin/state" && request.method === "GET") {
     await requireAdmin(request, env);
     const rows = await env.DB.prepare(`
-      SELECT full_name AS fullName, username, team, created_at AS createdAt
+      SELECT
+        telegram_id AS telegramId,
+        full_name AS fullName,
+        username,
+        phone_number AS phoneNumber,
+        phone_verified AS phoneVerified,
+        team,
+        created_at AS createdAt
       FROM registrations ORDER BY created_at DESC
     `).all();
     return response({ status: await getStatus(env.DB), registrations: rows.results }, 200, {});
+  }
+
+  const registrationMatch = url.pathname.match(/^\/api\/admin\/registrations\/(\d+)$/);
+  if (registrationMatch && request.method === "PATCH") {
+    await requireAdmin(request, env);
+    const input = await requestJson(request);
+    const fullName = typeof input.fullName === "string" ? input.fullName.trim() : "";
+    const username = typeof input.username === "string" ? input.username.trim().replace(/^@/, "") : "";
+    const team = teams.find((candidate) => candidate.id === input.team);
+    if ([...fullName].length < 2 || [...fullName].length > 80) {
+      throw Object.assign(new Error("Имя должно содержать от 2 до 80 символов."), { status: 400 });
+    }
+    if (username && !/^[A-Za-z0-9_]{5,32}$/.test(username)) {
+      throw Object.assign(new Error("Проверьте username Telegram (5–32 символа, латиница, цифры и _)."), { status: 400 });
+    }
+    if (!team) throw Object.assign(new Error("Выберите одну из четырёх команд."), { status: 400 });
+    const phoneNumber = normalizePhone(input.phoneNumber);
+
+    try {
+      const result = await env.DB.prepare(`
+        UPDATE registrations
+        SET full_name = ?, username = ?, team = ?, phone_verified =
+          CASE WHEN phone_number IS NOT ? THEN 0 ELSE phone_verified END,
+          phone_number = ?
+        WHERE telegram_id = ?
+      `).bind(
+        fullName,
+        username || null,
+        team.id,
+        phoneNumber,
+        phoneNumber,
+        registrationMatch[1]
+      ).run();
+      if (result.meta.changes !== 1) {
+        throw Object.assign(new Error("Участник не найден."), { status: 404 });
+      }
+    } catch (error) {
+      if (error.status) throw error;
+      const message = String(error.message || error);
+      if (message.includes("TEAM_FULL")) {
+        throw Object.assign(new Error(userFriendlySettingsError(error)), { status: 409 });
+      }
+      throw error;
+    }
+    return response({ status: await getStatus(env.DB) }, 200, {});
+  }
+
+  if (registrationMatch && request.method === "DELETE") {
+    await requireAdmin(request, env);
+    const result = await env.DB.prepare(
+      "DELETE FROM registrations WHERE telegram_id = ?"
+    ).bind(registrationMatch[1]).run();
+    if (result.meta.changes !== 1) {
+      throw Object.assign(new Error("Участник не найден."), { status: 404 });
+    }
+    return response({ status: await getStatus(env.DB) }, 200, {});
   }
 
   if (url.pathname === "/api/admin/settings" && request.method === "POST") {

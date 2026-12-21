@@ -84,11 +84,18 @@ export async function verifyTelegramIdToken(idToken, clientId, expectedNonce, fe
     const telegramId = claims.id ?? claims.sub;
     if (!verified || !/^\d+$/.test(String(telegramId || ""))) return null;
 
+    const phone = typeof claims.phone_number === "string" ? claims.phone_number : null;
+    const phoneVerified = claims.phone_number_verified === true
+      && phone !== null
+      && /^\+?[1-9]\d{6,14}$/.test(phone);
+
     return {
       id: String(telegramId),
       username: typeof claims.preferred_username === "string"
         ? claims.preferred_username.slice(0, 64)
-        : null
+        : null,
+      phoneNumber: phoneVerified ? phone : null,
+      phoneVerified
     };
   } catch (error) {
     if (error instanceof SyntaxError) return null;

@@ -8,6 +8,7 @@ test("Cloudflare D1 schema enforces registration state and balanced team capacit
   try {
     db.exec(readFileSync("cloudflare/migrations/0001_init.sql", "utf8"));
     db.exec(readFileSync("cloudflare/migrations/0002_web_auth.sql", "utf8"));
+    db.exec(readFileSync("cloudflare/migrations/0003_registration_management.sql", "utf8"));
     assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE name = 'auth_nonces'").get());
     assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE name = 'admin_sessions'").get());
 
@@ -36,6 +37,20 @@ test("Cloudflare D1 schema enforces registration state and balanced team capacit
       () => db.prepare("UPDATE settings SET capacity = 28 WHERE id = 1").run(),
       /CAPACITY_BELOW_REGISTERED/
     );
+    assert.throws(
+      () => db.prepare("UPDATE registrations SET team = 'blue' WHERE telegram_id = 'red-0'").run(),
+      /TEAM_FULL/
+    );
+
+    db.prepare(`
+      UPDATE registrations
+      SET phone_number = ?, phone_verified = 1
+      WHERE telegram_id = ?
+    `).run("+12025550123", "red-0");
+    const updated = db.prepare(
+      "SELECT phone_number AS phoneNumber, phone_verified AS phoneVerified FROM registrations WHERE telegram_id = ?"
+    ).get("red-0");
+    assert.deepEqual(updated, { phoneNumber: "+12025550123", phoneVerified: 1 });
   } finally {
     db.close();
   }
