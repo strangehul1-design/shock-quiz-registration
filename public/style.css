@@ -100,7 +100,7 @@ h2 { margin: 0; font-size: 24px; letter-spacing: -.035em; }
 .input-row input { min-width: 0; flex: 1; height: 58px; padding: 0 16px; border: 1px solid rgba(193, 216, 249, .2); border-radius: 10px; outline: none; color: #f1f6ff; background: rgba(3, 17, 47, .4); font-size: 16px; }
 .age-field { margin-top: 12px; }
 .age-input { width: 100%; height: 58px; padding: 0 16px; border: 1px solid rgba(193, 216, 249, .2); border-radius: 10px; outline: none; color: #f1f6ff; background: rgba(3, 17, 47, .4); font-size: 16px; }
-.age-guidance { margin: 10px 0 0; color: #e0ecff; font-size: 15px; font-weight: 700; line-height: 1.55; }
+.age-guidance { margin: 10px 0 0; color: #ff8b9b; font-size: 15px; font-weight: 700; line-height: 1.55; }
 .input-row input::placeholder, .age-input::placeholder { color: #8298bb; }
 .input-row input:focus, .age-input:focus { border-color: #9fc9ff; box-shadow: 0 0 0 3px rgba(159, 201, 255, .12); }
 .registration-view .age-input { height: 66px; min-height: 66px; font-size: 16px; }
