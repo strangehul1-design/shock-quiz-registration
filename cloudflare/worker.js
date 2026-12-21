@@ -6,7 +6,7 @@ const teams = [
   { id: "yellow", name: "Жёлтая", color: "#ffd84d", emoji: "🟡" },
   { id: "green", name: "Зелёная", color: "#54d99a", emoji: "🟢" }
 ];
-const miniAppVersion = "wheel-admin-snow-text-20261221-3";
+const miniAppVersion = "registration-focus-help-20261221";
 const teamNamesGenitive = {
   red: "Красных",
   blue: "Синих",

@@ -18,7 +18,11 @@ window.addEventListener("pageshow", () => {
   const root = document.documentElement;
   const previousScrollBehavior = root.style.scrollBehavior;
   root.style.scrollBehavior = "auto";
-  window.scrollTo(0, 0);
+  if (isRegistrationView) {
+    document.querySelector("#register").scrollIntoView({ block: "start" });
+  } else {
+    window.scrollTo(0, 0);
+  }
   root.style.scrollBehavior = previousScrollBehavior;
 }, { once: true });
 
@@ -33,6 +37,7 @@ function showMessage(text) {
 
 function setRegistrationMode() {
   if (!isRegistrationView) return;
+  document.body.classList.add("registration-view");
   document.querySelector("#registration-title").textContent = "Выбери свою команду";
 }
 
