@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
-import { verifyTelegramInitData } from "../cloudflare/auth.js";
+import { createHash, createHmac, generateKeyPairSync, sign } from "node:crypto";
+import { hashAuthValue, verifyTelegramIdToken, verifyTelegramInitData } from "../cloudflare/auth.js";
 
 const botToken = "123456:example-token-for-tests";
 
@@ -37,4 +37,42 @@ test("Cloudflare auth rejects expired Telegram Mini App data", async () => {
   const staleDate = String(Math.floor(Date.now() / 1000) - 86401);
   const initData = createInitData({ auth_date: staleDate });
   assert.equal(await verifyTelegramInitData(initData, botToken), null);
+});
+
+test("Cloudflare auth verifies Telegram OIDC signatures, audience, and nonce", async () => {
+  const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const jwk = { ...publicKey.export({ format: "jwk" }), kid: "test-key", alg: "RS256", use: "sig" };
+  const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const header = encode({ alg: "RS256", kid: jwk.kid, typ: "JWT" });
+  const claims = encode({
+    iss: "https://oauth.telegram.org",
+    aud: "client-123",
+    sub: "123456789",
+    id: 123456789,
+    preferred_username: "test_user",
+    nonce: "a".repeat(64),
+    iat: Math.floor(Date.now() / 1000),
+    exp: Math.floor(Date.now() / 1000) + 3600
+  });
+  const signingInput = `${header}.${claims}`;
+  const signature = sign("RSA-SHA256", Buffer.from(signingInput), privateKey).toString("base64url");
+  const token = `${signingInput}.${signature}`;
+  const fetcher = async () => new Response(JSON.stringify({ keys: [jwk] }), { status: 200 });
+
+  assert.deepEqual(
+    await verifyTelegramIdToken(token, "client-123", "a".repeat(64), fetcher),
+    { id: "123456789", username: "test_user" }
+  );
+  assert.equal(await verifyTelegramIdToken(token, "other-client", "a".repeat(64), fetcher), null);
+  assert.equal(await verifyTelegramIdToken(token, "client-123", "b".repeat(64), fetcher), null);
+
+  const tampered = `${header}.${claims}.${Buffer.alloc(256).toString("base64url")}`;
+  assert.equal(await verifyTelegramIdToken(tampered, "client-123", "a".repeat(64), fetcher), null);
+});
+
+test("Cloudflare auth hashes values before storing authentication tokens", async () => {
+  assert.equal(
+    await hashAuthValue("nonce"),
+    createHash("sha256").update("nonce").digest("hex")
+  );
 });

@@ -1,30 +1,36 @@
 # Квиз ШОК — регистрация
 
-Новогодний мобильный сайт размещается на GitHub Pages. Для запуска API без собственного домена подготовлен Cloudflare Worker с базой D1; Worker получает HTTPS-адрес `workers.dev`, а webhook работает без постоянно запущенного процесса. Для Reg.ru и VPS также оставлены альтернативные варианты.
+Новогодний сайт размещается на GitHub Pages. Рекомендуемая серверная часть — Cloudflare Worker с базой D1; Worker получает HTTPS-адрес `workers.dev`, а webhook работает без постоянно запущенного процесса.
 
 ## Как работает регистрация
 
-- Участник открывает бота и мини-приложение регистрации из Telegram.
-- Имя/ФИО вводится на сайте, Telegram ID и username берутся из подписанных Telegram Web App данных.
+- Участник открывает сайт, входит через Telegram Login и регистрируется прямо на странице; переходить в бота или мини-приложение для регистрации не нужно.
+- Worker проверяет подпись Telegram ID token, а имя/ФИО и команда сохраняются на сервере.
 - Одна учётная запись может зарегистрироваться только один раз.
-- Организатор задаёт общий лимит, кратный четырём, и открывает/закрывает регистрацию.
+- Лимит по умолчанию — 32 участника: не более 8 в каждой из четырёх команд. Организатор может изменить лимит (кратно четырём) и открывать/закрывать регистрацию.
 - При нажатии «Выбрать команду» сайт показывает анимацию колеса; сервер случайно выбирает среди наименее заполненных команд, не превышая равные квоты.
-- Успешная регистрация сохраняется в SQLite (Node.js) или MySQL (Reg.ru PHP) и отправляет уведомление администраторам в Telegram.
-- Админ-панель и команды управления доступны только Telegram ID из `ADMIN_TELEGRAM_IDS` (не более двух).
+- В Cloudflare-варианте регистрация сохраняется в D1; после записи Worker отправляет уведомление администраторам в Telegram.
+- Отдельная веб-админка `/admin.html` и команды управления доступны только Telegram ID из `ADMIN_TELEGRAM_IDS` (не более двух).
 
 ## Запуск API на Cloudflare (рекомендуемый вариант)
 
 Этот вариант не требует собственного домена: GitHub Pages остаётся сайтом, а Worker получает HTTPS URL вида `https://shock-quiz-api.<аккаунт>.workers.dev`. Для работы нужен аккаунт Cloudflare.
 
 1. Установите Node.js 20+ и из корня проекта выполните `npx wrangler login`, затем войдите в свой аккаунт Cloudflare.
-2. Создайте D1: `npx wrangler d1 create shock-quiz-registration`. Скопируйте выданный `database_id` в `wrangler.toml` вместо `REPLACE_WITH_D1_DATABASE_ID`.
-3. Примените схему базы: `npx wrangler d1 migrations apply shock-quiz-registration --remote`.
-4. Загрузите Worker: `npx wrangler deploy`. Сохраните выданный HTTPS URL.
-5. Добавьте секреты командами `npx wrangler secret put BOT_TOKEN` и `npx wrangler secret put WEBHOOK_SECRET`. Вставляйте значения только в интерактивный запрос Wrangler, не в GitHub и не в чат. `WEBHOOK_SECRET` — случайная строка из букв, цифр, `_` и `-`; запомните её для шага 7. Администраторские ID пока можно не задавать.
-6. Скопируйте `.env.example` в локальный `.env` (он игнорируется Git), укажите `BOT_TOKEN`, URL Worker в `API_BASE_URL` и тот же `WEBHOOK_SECRET`, затем выполните `npm run set-webhook`.
-7. В `public/config.js` укажите URL Worker в `apiBaseUrl` и проверьте `botUsername` (`kuise155_bot`, без `@`). Сделайте push в `main`, чтобы обновить GitHub Pages.
-8. Через BotFather привяжите домен мини-приложения `strangehul1-design.github.io`. Напишите боту `/start`, затем `/id`; получите ID второго администратора так же. Добавьте один или два ID командой `npx wrangler secret put ADMIN_TELEGRAM_IDS`, введя значения через запятую.
-9. Откройте бота ещё раз командой `/start`, затем `/admin` для настройки лимита и открытия регистрации.
+2. Откройте настройки Telegram Login через `@BotFather` → выберите `@kuise155_bot` → **Login Widget**. Добавьте Allowed URLs:
+   - `https://strangehul1-design.github.io`
+   - `https://strangehul1-design.github.io/shock-quiz-registration/`
+   - `https://strangehul1-design.github.io/shock-quiz-registration/admin.html`
+
+   Скопируйте **Client ID** (не Client Secret). Он понадобится в `wrangler.toml` и `public/config.js`; секрет боту для проверки ID token не нужен.
+3. Создайте D1: `npx wrangler d1 create shock-quiz-registration`. Скопируйте выданный `database_id` в `wrangler.toml` вместо `REPLACE_WITH_D1_DATABASE_ID`.
+4. Примените схему базы: `npx wrangler d1 migrations apply shock-quiz-registration --remote`.
+5. В `wrangler.toml` укажите полученный Client ID в `TELEGRAM_CLIENT_ID`. До публикации добавьте секреты командами `npx wrangler secret put BOT_TOKEN` и `npx wrangler secret put WEBHOOK_SECRET`. Вставляйте токен только в интерактивный запрос Wrangler, не в GitHub и не в чат. `WEBHOOK_SECRET` — случайная строка из букв, цифр, `_` и `-`.
+6. Загрузите Worker: `npx wrangler deploy`. Сохраните выданный HTTPS URL.
+7. Скопируйте `.env.example` в локальный `.env` (он игнорируется Git), укажите `BOT_TOKEN`, URL Worker в `API_BASE_URL` и тот же `WEBHOOK_SECRET`, затем выполните `npm run set-webhook`.
+8. В `public/config.js` укажите URL Worker в `apiBaseUrl` и Client ID в `telegramClientId`; проверьте `botUsername` (`kuise155_bot`, без `@`). Сделайте push в `main`, чтобы обновить GitHub Pages.
+9. Напишите боту `/start`, затем `/id`, чтобы получить свой Telegram ID. Добавьте его (и при необходимости ID второго администратора) командой `npx wrangler secret put ADMIN_TELEGRAM_IDS`, введя значения через запятую. Каждый администратор должен написать боту `/start`, иначе Telegram не разрешит отправлять ему уведомления.
+10. Откройте `https://strangehul1-design.github.io/shock-quiz-registration/admin.html`, войдите через Telegram и откройте регистрацию с лимитом 32. Админку также открывает команда `/admin`.
 
 Проверка API: `https://ВАШ-WORKER.workers.dev/api/health`. D1 автоматически создаёт четыре равные команды и не позволяет превысить квоту команды даже при одновременных запросах. Не включайте одновременно PHP webhook и Node.js polling для одного токена.
 
@@ -68,7 +74,7 @@ Node.js-вариант использует long polling, поэтому для 
 - `/status` — посмотреть занятые места по командам;
 - `/id` — узнать свой Telegram ID.
 
-После запуска бота в `@BotFather` задайте домен мини-приложения через `/setdomain` (домен сайта GitHub Pages) и используйте HTTPS URL сайта в `PUBLIC_SITE_URL`. Ссылка админки формируется как `admin.html` относительно этого URL.
+Веб-админка доступна по отдельной ссылке `https://strangehul1-design.github.io/shock-quiz-registration/admin.html`. Вход через Telegram разрешён только ID из `ADMIN_TELEGRAM_IDS`.
 
 ## GitHub Pages
 

@@ -1,28 +1,34 @@
 const config = window.SHOCK_CONFIG || {};
 const apiBaseUrl = (config.apiBaseUrl || "").replace(/\/+$/, "");
-const telegram = window.Telegram?.WebApp;
 const adminMessage = document.querySelector("#admin-message");
 const adminContent = document.querySelector("#admin-content");
+const loginPanel = document.querySelector("#admin-login");
+const loginButton = document.querySelector("#admin-login-button");
 const teamNames = { red: "🔴 Красная", blue: "🔵 Синяя", yellow: "🟡 Жёлтая", green: "🟢 Зелёная" };
 let currentStatus = null;
-
-if (telegram) {
-  telegram.ready();
-  telegram.expand();
-}
+let authNonce = null;
+let sessionToken = null;
 
 async function api(path, options = {}) {
   const response = await fetch(`${apiBaseUrl}${path}`, {
     ...options,
     headers: {
       "Content-Type": "application/json",
-      "X-Telegram-Init-Data": telegram?.initData || "",
+      ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
       ...options.headers
     }
   });
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || "Ошибка сервера.");
   return data;
+}
+
+async function prepareLogin() {
+  const response = await fetch(`${apiBaseUrl}/api/auth/nonce`, { method: "POST" });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || "Не удалось подготовить безопасный вход.");
+  authNonce = data.nonce;
+  loginButton.disabled = false;
 }
 
 function renderRegistrations(registrations) {
@@ -69,6 +75,14 @@ async function refresh() {
   } catch (error) {
     adminContent.hidden = true;
     adminMessage.textContent = error.message;
+    if (error.message.includes("Сеанс истёк") || error.message.includes("Войдите в панель")) {
+      sessionToken = null;
+      loginPanel.hidden = false;
+      loginButton.disabled = true;
+      prepareLogin().catch((nonceError) => {
+        adminMessage.textContent = nonceError.message;
+      });
+    }
   }
 }
 
@@ -107,6 +121,45 @@ document.querySelector("#toggle-registration").addEventListener("click", () => {
 
 document.querySelector("#refresh-list").addEventListener("click", refresh);
 
+loginButton.addEventListener("click", () => {
+  if (!authNonce || !/^\d+$/.test(String(config.telegramClientId || "")) || !window.Telegram?.Login?.auth) {
+    adminMessage.textContent = "Вход через Telegram временно недоступен.";
+    return;
+  }
+  loginButton.disabled = true;
+  window.Telegram.Login.auth(
+    { client_id: Number(config.telegramClientId), scope: ["profile"], nonce: authNonce, lang: "ru" },
+    async (result) => {
+      if (!result?.id_token) {
+        loginButton.disabled = false;
+        adminMessage.textContent = result?.error ? "Вход отменён. Попробуйте ещё раз." : "Telegram не подтвердил аккаунт.";
+        return;
+      }
+      try {
+        const response = await fetch(`${apiBaseUrl}/api/admin/session`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ idToken: result.id_token, nonce: authNonce })
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Не удалось войти в панель.");
+        sessionToken = data.token;
+        loginPanel.hidden = true;
+        await refresh();
+      } catch (error) {
+        adminMessage.textContent = error.message;
+        authNonce = null;
+        loginButton.disabled = true;
+        try {
+          await prepareLogin();
+        } catch (nonceError) {
+          adminMessage.textContent = nonceError.message;
+        }
+      }
+    }
+  );
+});
+
 function addSnowflakes() {
   const container = document.querySelector(".snow");
   for (let index = 0; index < 28; index += 1) {
@@ -125,8 +178,12 @@ function addSnowflakes() {
 addSnowflakes();
 if (!apiBaseUrl || apiBaseUrl.includes("YOUR_BACKEND_HOST")) {
   adminMessage.textContent = "Панель ещё не подключена к серверу.";
-} else if (!telegram?.initData) {
-  adminMessage.textContent = "Откройте панель командой /admin в Telegram-боте.";
+} else if (!/^\d+$/.test(String(config.telegramClientId || ""))) {
+  adminMessage.textContent = "Вход Telegram ещё настраивается.";
 } else {
-  refresh();
+  loginPanel.hidden = false;
+  adminMessage.textContent = "Войдите, чтобы просматривать регистрации и управлять настройками.";
+  prepareLogin().catch((error) => {
+    adminMessage.textContent = error.message;
+  });
 }

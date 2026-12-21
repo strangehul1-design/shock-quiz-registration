@@ -79,6 +79,12 @@ h2 { margin: 0; font-size: 21px; letter-spacing: -.035em; }
 .capacity-track { height: 6px; border-radius: 8px; margin: 12px 0 8px; overflow: hidden; background: rgba(224, 238, 255, .13); }
 .capacity-track span { display: block; width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #66b9ff, #c0ddff); transition: width .45s ease; }
 .capacity p, .form-hint { margin: 0; color: #8fa7cc; font-size: 10px; }
+.telegram-login { display: grid; justify-items: start; gap: 12px; }
+.telegram-login[hidden] { display: none; }
+.telegram-login p { margin: 0; color: #c1d1e9; font-size: 11px; line-height: 1.6; }
+.admin-login { display: grid; justify-items: start; gap: 12px; margin: 22px 0; }
+.admin-login[hidden] { display: none; }
+.admin-login p { margin: 0; color: #afc2df; font-size: 12px; }
 .registration-form label { display: block; margin-bottom: 8px; color: #d8e6fa; font-size: 11px; font-weight: 700; }
 .input-row { display: flex; gap: 9px; }
 .input-row input { min-width: 0; flex: 1; height: 46px; padding: 0 13px; border: 1px solid rgba(193, 216, 249, .2); border-radius: 10px; outline: none; color: #f1f6ff; background: rgba(3, 17, 47, .4); font-size: 11px; }

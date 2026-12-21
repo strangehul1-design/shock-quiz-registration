@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
-    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script src="https://oauth.telegram.org/js/telegram-login.js"></script>
   </head>
   <body>
     <div class="snow" aria-hidden="true"></div>
@@ -56,6 +56,12 @@
               <div class="capacity-track"><span id="capacity-bar"></span></div>
               <p id="capacity-note">Проверяем свободные места</p>
             </div>
+            <div class="telegram-login" id="telegram-login-panel" hidden>
+              <p>Подтверди аккаунт Telegram — регистрация и выбор команды проходят здесь, на сайте.</p>
+              <button class="button button-primary" id="telegram-login-button" type="button" disabled>
+                Войти через Telegram
+              </button>
+            </div>
             <form id="registration-form" class="registration-form" hidden>
               <div class="team-wheel" id="team-wheel" hidden aria-label="Колесо выбирает команду">
                 <span class="wheel-pointer" aria-hidden="true"></span>
@@ -96,9 +102,9 @@
         <section class="how-section">
           <p class="section-label">Всё просто</p>
           <div class="how-steps">
-            <article><span>01</span><h3>Открой бота</h3><p>Нажми «Зарегистрироваться» и перейди в Telegram.</p></article>
-            <article><span>02</span><h3>Заполни имя</h3><p>Бот проверит твой аккаунт — повторная регистрация невозможна.</p></article>
-            <article><span>03</span><h3>Крути колесо</h3><p>Узнай цвет своей команды и готовься к игре!</p></article>
+            <article><span>01</span><h3>Зайди на сайт</h3><p>Регистрация проходит прямо здесь, без перехода в мини-приложение.</p></article>
+            <article><span>02</span><h3>Подтверди Telegram</h3><p>Это защитит регистрацию от дублей и покажет организатору твой аккаунт.</p></article>
+            <article><span>03</span><h3>Заполни имя</h3><p>Колесо случайно выберет команду, в которой ещё есть место.</p></article>
           </div>
         </section>
       </main>

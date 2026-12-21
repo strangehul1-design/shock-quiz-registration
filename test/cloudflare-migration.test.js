@@ -7,6 +7,10 @@ test("Cloudflare D1 schema enforces registration state and balanced team capacit
   const db = new Database(":memory:");
   try {
     db.exec(readFileSync("cloudflare/migrations/0001_init.sql", "utf8"));
+    db.exec(readFileSync("cloudflare/migrations/0002_web_auth.sql", "utf8"));
+    assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE name = 'auth_nonces'").get());
+    assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE name = 'admin_sessions'").get());
+
     const insert = db.prepare(`
       INSERT INTO registrations (telegram_id, full_name, username, team, created_at)
       VALUES (?, ?, ?, ?, ?)

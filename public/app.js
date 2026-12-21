@@ -1,11 +1,10 @@
 const config = window.SHOCK_CONFIG || {};
 const apiBaseUrl = (config.apiBaseUrl || "").replace(/\/+$/, "");
-const telegram = window.Telegram?.WebApp;
 const teamNames = { red: "Красная", blue: "Синяя", yellow: "Жёлтая", green: "Зелёная" };
 const teamEmojis = { red: "🔴", blue: "🔵", yellow: "🟡", green: "🟢" };
-const params = new URLSearchParams(window.location.search);
-const isRegistrationView = params.get("view") === "register";
 const form = document.querySelector("#registration-form");
+const loginPanel = document.querySelector("#telegram-login-panel");
+const loginButton = document.querySelector("#telegram-login-button");
 const fullNameInput = document.querySelector("#full-name");
 const spinButton = document.querySelector("#spin-button");
 const message = document.querySelector("#registration-message");
@@ -13,20 +12,27 @@ const result = document.querySelector("#registration-result");
 const wheel = document.querySelector("#wheel");
 const wheelWrap = document.querySelector("#team-wheel");
 let registrationComplete = false;
-
-if (telegram) {
-  telegram.ready();
-  telegram.expand();
-}
+let authNonce = null;
+let idToken = null;
 
 function showMessage(text) {
   message.textContent = text;
 }
 
-function setRegistrationMode() {
-  if (!isRegistrationView) return;
-  document.querySelector("#registration-title").textContent = "Выбери свою команду";
-  document.querySelector("#register").scrollIntoView({ behavior: "smooth", block: "center" });
+function clientIdIsConfigured() {
+  return /^\d+$/.test(String(config.telegramClientId || ""));
+}
+
+async function prepareLogin() {
+  if (!clientIdIsConfigured()) {
+    showMessage("Вход Telegram ещё настраивается. Попробуйте позже.");
+    return;
+  }
+  const response = await fetch(`${apiBaseUrl}/api/auth/nonce`, { method: "POST" });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || "Не удалось подготовить безопасный вход.");
+  authNonce = data.nonce;
+  loginButton.disabled = false;
 }
 
 function updateStatus(status) {
@@ -41,16 +47,15 @@ function updateStatus(status) {
     if (team) card.querySelector(".team-count").textContent = `${team.count}/${team.capacity}`;
   });
 
-  if (!registrationComplete && isRegistrationView && telegram?.initData && status.isOpen && status.remaining > 0) {
-    form.hidden = false;
-  } else if (!registrationComplete && isRegistrationView) {
+  if (!registrationComplete) {
     form.hidden = true;
-    if (!telegram?.initData) {
-      showMessage("Откройте регистрацию через кнопку в Telegram-боте, чтобы подтвердить аккаунт.");
-    } else if (!status.isOpen) {
+    loginPanel.hidden = true;
+    if (!status.isOpen) {
       showMessage("Регистрация пока закрыта. Следите за сообщениями организатора.");
-    } else {
+    } else if (status.remaining < 1) {
       showMessage("Свободных мест больше нет.");
+    } else if (!idToken) {
+      loginPanel.hidden = false;
     }
   }
 }
@@ -68,18 +73,20 @@ async function loadStatus() {
   if (!apiBaseUrl || apiBaseUrl.includes("YOUR_BACKEND_HOST")) {
     document.querySelector("#capacity-count").textContent = "Скоро";
     document.querySelector("#capacity-note").textContent = "Регистрация скоро откроется";
-    if (isRegistrationView) showMessage("Сервис регистрации ещё настраивается.");
+    showMessage("Сервис регистрации ещё настраивается.");
     return;
   }
 
   try {
     const response = await fetch(`${apiBaseUrl}/api/status`);
     if (!response.ok) throw new Error("Не удалось загрузить статус регистрации.");
-    updateStatus(await response.json());
-  } catch {
+    const status = await response.json();
+    updateStatus(status);
+    if (status.isOpen && status.remaining > 0) await prepareLogin();
+  } catch (error) {
     document.querySelector("#capacity-count").textContent = "Недоступно";
     document.querySelector("#capacity-note").textContent = "Не удалось связаться с сервером";
-    if (isRegistrationView) showMessage("Сервис временно недоступен. Попробуйте позже.");
+    showMessage(error.message || "Сервис временно недоступен. Попробуйте позже.");
   }
 }
 
@@ -114,10 +121,37 @@ function spinWheel(teamId) {
   return new Promise((resolve) => window.setTimeout(resolve, 2450));
 }
 
+loginButton.addEventListener("click", () => {
+  if (!authNonce || !clientIdIsConfigured() || !window.Telegram?.Login?.auth) {
+    showMessage("Вход через Telegram временно недоступен.");
+    return;
+  }
+  loginButton.disabled = true;
+  window.Telegram.Login.auth(
+    { client_id: Number(config.telegramClientId), scope: ["profile"], nonce: authNonce, lang: "ru" },
+    (result) => {
+      if (!result?.id_token) {
+        loginButton.disabled = false;
+        showMessage(result?.error ? "Вход отменён. Попробуйте ещё раз." : "Telegram не подтвердил аккаунт.");
+        return;
+      }
+      idToken = result.id_token;
+      loginPanel.hidden = true;
+      form.hidden = false;
+      document.querySelector("#registration-title").textContent = "Выбери свою команду";
+      if (typeof result.user?.name === "string" && !fullNameInput.value) {
+        fullNameInput.value = result.user.name.slice(0, 80);
+      }
+      showMessage("");
+      fullNameInput.focus();
+    }
+  );
+});
+
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (!telegram?.initData) {
-    showMessage("Откройте приложение через Telegram-бота, чтобы зарегистрироваться.");
+  if (!idToken || !authNonce) {
+    showMessage("Сначала войдите через Telegram.");
     return;
   }
 
@@ -140,11 +174,8 @@ form.addEventListener("submit", async (event) => {
   try {
     const response = await fetch(`${apiBaseUrl}/api/register`, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Telegram-Init-Data": telegram.initData
-      },
-      body: JSON.stringify({ fullName })
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fullName, idToken, nonce: authNonce })
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Не удалось завершить регистрацию.");
@@ -153,6 +184,14 @@ form.addEventListener("submit", async (event) => {
     updateStatus(data.status);
   } catch (error) {
     showMessage(error.message);
+    if (error.message.includes("Войдите ещё раз") || error.message.includes("истекла")) {
+      idToken = null;
+      authNonce = null;
+      form.hidden = true;
+      loginPanel.hidden = false;
+      loginButton.disabled = true;
+      prepareLogin().catch((nonceError) => showMessage(nonceError.message));
+    }
   } finally {
     window.clearInterval(wheelTimer);
     spinButton.disabled = false;
@@ -163,15 +202,8 @@ form.addEventListener("submit", async (event) => {
 });
 
 document.querySelector("#register-link").addEventListener("click", (event) => {
-  if (!config.botUsername || config.botUsername.includes("YOUR_BOT_USERNAME")) {
-    event.preventDefault();
-    showMessage("Бот скоро появится. Возвращайтесь немного позже!");
-    document.querySelector("#register").scrollIntoView({ behavior: "smooth" });
-    return;
-  }
-  event.currentTarget.href = `https://t.me/${encodeURIComponent(config.botUsername)}?start=register`;
-  event.currentTarget.target = "_blank";
-  event.currentTarget.rel = "noopener noreferrer";
+  event.preventDefault();
+  document.querySelector("#register").scrollIntoView({ behavior: "smooth", block: "center" });
 });
 
 function addSnowflakes() {
@@ -190,5 +222,4 @@ function addSnowflakes() {
 }
 
 addSnowflakes();
-setRegistrationMode();
 loadStatus();

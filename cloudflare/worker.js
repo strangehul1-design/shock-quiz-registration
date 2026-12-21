@@ -1,4 +1,4 @@
-import { verifyTelegramInitData } from "./auth.js";
+import { hashAuthValue, verifyTelegramIdToken } from "./auth.js";
 
 const teams = [
   { id: "red", name: "Красная", color: "#ff5268", emoji: "🔴" },
@@ -17,7 +17,7 @@ function response(data, status, headers) {
 function corsHeaders(request, env) {
   const headers = {
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, X-Telegram-Init-Data, X-Telegram-Bot-Api-Secret-Token",
+    "Access-Control-Allow-Headers": "Authorization, Content-Type, X-Telegram-Bot-Api-Secret-Token",
     "Vary": "Origin"
   };
   const origin = request.headers.get("Origin");
@@ -90,21 +90,38 @@ async function getStatus(db) {
   };
 }
 
-async function requireTelegramUser(request, env) {
-  const user = await verifyTelegramInitData(
-    request.headers.get("X-Telegram-Init-Data"),
-    env.BOT_TOKEN
-  );
-  if (!user) throw Object.assign(new Error("Откройте приложение через Telegram."), { status: 401 });
-  return user;
-}
-
 async function requireAdmin(request, env) {
-  const user = await requireTelegramUser(request, env);
-  if (!isAdmin(env, user.id)) {
+  const token = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!token || token.length > 256) {
+    throw Object.assign(new Error("Войдите в панель через Telegram."), { status: 401 });
+  }
+  const session = await env.DB.prepare(`
+    SELECT telegram_id AS id FROM admin_sessions
+    WHERE token_hash = ? AND expires_at > unixepoch()
+  `).bind(await hashAuthValue(token)).first();
+  if (!session) throw Object.assign(new Error("Сеанс истёк. Войдите в панель ещё раз."), { status: 401 });
+  if (!isAdmin(env, session.id)) {
     throw Object.assign(new Error("Доступ разрешён только администраторам."), { status: 403 });
   }
-  return user;
+  return { id: String(session.id) };
+}
+
+function secureRandomIndex(max) {
+  const range = 0x100000000;
+  const limit = range - (range % max);
+  const value = new Uint32Array(1);
+  do {
+    crypto.getRandomValues(value);
+  } while (value[0] >= limit);
+  return value[0] % max;
+}
+
+export function chooseTeam(status, randomIndex = secureRandomIndex) {
+  const available = status.teams.filter((team) => team.count < team.capacity);
+  if (available.length === 0) return null;
+  const leastFilled = Math.min(...available.map((team) => team.count));
+  const candidates = available.filter((team) => team.count === leastFilled);
+  return candidates[randomIndex(candidates.length)];
 }
 
 async function register(db, env, user, fullName) {
@@ -118,10 +135,8 @@ async function register(db, env, user, fullName) {
     if (!status.isOpen) throw Object.assign(new Error("Регистрация сейчас закрыта."), { status: 409 });
     if (status.remaining < 1) throw Object.assign(new Error("Свободных мест больше нет."), { status: 409 });
 
-    const available = status.teams.filter((team) => team.count < team.capacity);
-    const leastFilled = Math.min(...available.map((team) => team.count));
-    const candidates = available.filter((team) => team.count === leastFilled);
-    const team = candidates[crypto.getRandomValues(new Uint32Array(1))[0] % candidates.length];
+    const team = chooseTeam(status);
+    if (!team) throw Object.assign(new Error("Свободных мест больше нет."), { status: 409 });
 
     try {
       await db.prepare(`
@@ -143,20 +158,33 @@ async function register(db, env, user, fullName) {
       throw error;
     }
 
-    const username = user.username ? `@${user.username}` : user.id;
+    const username = user.username ? `@${user.username}` : "нет username";
     const note = [
       "🎄 Новая регистрация на квиз ШОК",
       `Участник: ${fullName}`,
       `Telegram: ${username}`,
+      `Telegram ID: ${user.id}`,
       `Команда: ${team.emoji} ${team.name}`,
       `Время: ${new Date().toLocaleString("ru-RU", { timeZone: "Europe/Moscow" })}`
     ].join("\n");
+    const telegramProfileUrl = user.username
+      ? `https://t.me/${encodeURIComponent(user.username)}`
+      : `tg://user?id=${encodeURIComponent(user.id)}`;
     const deliveries = await Promise.allSettled(
-      adminIds(env).map((adminId) => telegramApi(env, "sendMessage", { chat_id: adminId, text: note }))
+      adminIds(env).map((adminId) => telegramApi(env, "sendMessage", {
+        chat_id: adminId,
+        text: note,
+        reply_markup: {
+          inline_keyboard: [[{ text: "Открыть профиль Telegram", url: telegramProfileUrl }]]
+        }
+      }))
     );
-    deliveries.forEach((delivery, index) => {
+    deliveries.forEach((delivery) => {
       if (delivery.status === "rejected") {
-        console.error(`Telegram notification failed for admin ${adminIds(env)[index]}:`, delivery.reason);
+        console.error(JSON.stringify({
+          message: "Telegram registration notification failed",
+          error: String(delivery.reason)
+        }));
       }
     });
 
@@ -183,10 +211,10 @@ async function handleBotUpdate(env, update) {
   const siteUrl = env.SITE_URL.endsWith("/") ? env.SITE_URL : `${env.SITE_URL}/`;
 
   if (command === "/start") {
-    await sendMessage(env, chatId, "🎄 Добро пожаловать на новогодний квиз ШОК!\nОткройте приложение, чтобы зарегистрироваться и выбрать команду.", {
+    await sendMessage(env, chatId, "🎄 Добро пожаловать на новогодний квиз ШОК!\nРегистрация проходит на сайте — войдите через Telegram и выберите команду.", {
       inline_keyboard: [[{
         text: "🎄 Открыть регистрацию",
-        web_app: { url: `${siteUrl}?view=register` }
+        url: siteUrl
       }]]
     });
     return;
@@ -207,7 +235,7 @@ async function handleBotUpdate(env, update) {
     await sendMessage(env, chatId, "Панель администрирования:", {
       inline_keyboard: [[{
         text: "Открыть панель управления",
-        web_app: { url: new URL("admin.html", siteUrl).toString() }
+        url: new URL("admin.html", siteUrl).toString()
       }]]
     });
     return;
@@ -274,15 +302,73 @@ async function route(request, env) {
     return response(await getStatus(env.DB), 200, {});
   }
 
+  if (url.pathname === "/api/auth/nonce" && request.method === "POST") {
+    const nonce = Array.from(crypto.getRandomValues(new Uint8Array(32)))
+      .map((byte) => byte.toString(16).padStart(2, "0"))
+      .join("");
+    const nonceHash = await hashAuthValue(nonce);
+    await env.DB.prepare("DELETE FROM auth_nonces WHERE expires_at <= unixepoch()").run();
+    await env.DB.prepare(
+      "INSERT INTO auth_nonces (nonce_hash, expires_at) VALUES (?, unixepoch() + 600)"
+    ).bind(nonceHash).run();
+    return response({ nonce }, 200, { "Cache-Control": "no-store" });
+  }
+
   if (url.pathname === "/api/register" && request.method === "POST") {
-    const user = await requireTelegramUser(request, env);
     const input = await requestJson(request);
     const fullName = typeof input.fullName === "string" ? input.fullName.trim() : "";
     if ([...fullName].length < 2 || [...fullName].length > 80) {
       throw Object.assign(new Error("Введите имя или ФИО (от 2 до 80 символов)."), { status: 400 });
     }
+    if (typeof input.nonce !== "string" || !/^[a-f0-9]{64}$/.test(input.nonce)) {
+      throw Object.assign(new Error("Проверка Telegram устарела. Войдите ещё раз."), { status: 401 });
+    }
+    const user = await verifyTelegramIdToken(
+      input.idToken,
+      env.TELEGRAM_CLIENT_ID,
+      input.nonce
+    );
+    if (!user) throw Object.assign(new Error("Не удалось подтвердить Telegram-аккаунт."), { status: 401 });
+    const nonceResult = await env.DB.prepare(
+      "DELETE FROM auth_nonces WHERE nonce_hash = ? AND expires_at > unixepoch()"
+    ).bind(await hashAuthValue(input.nonce)).run();
+    if (nonceResult.meta.changes !== 1) {
+      throw Object.assign(new Error("Проверка Telegram истекла или уже использована. Войдите ещё раз."), { status: 401 });
+    }
     const registration = await register(env.DB, env, user, fullName);
     return response(registration, 201, {});
+  }
+
+  if (url.pathname === "/api/admin/session" && request.method === "POST") {
+    const input = await requestJson(request);
+    if (typeof input.nonce !== "string" || !/^[a-f0-9]{64}$/.test(input.nonce)) {
+      throw Object.assign(new Error("Проверка Telegram устарела. Войдите ещё раз."), { status: 401 });
+    }
+    const user = await verifyTelegramIdToken(
+      input.idToken,
+      env.TELEGRAM_CLIENT_ID,
+      input.nonce
+    );
+    if (!user) throw Object.assign(new Error("Не удалось подтвердить Telegram-аккаунт."), { status: 401 });
+    if (!isAdmin(env, user.id)) {
+      throw Object.assign(new Error("Доступ разрешён только администраторам."), { status: 403 });
+    }
+    const nonceResult = await env.DB.prepare(
+      "DELETE FROM auth_nonces WHERE nonce_hash = ? AND expires_at > unixepoch()"
+    ).bind(await hashAuthValue(input.nonce)).run();
+    if (nonceResult.meta.changes !== 1) {
+      throw Object.assign(new Error("Проверка Telegram истекла или уже использована. Войдите ещё раз."), { status: 401 });
+    }
+
+    const sessionToken = Array.from(crypto.getRandomValues(new Uint8Array(32)))
+      .map((byte) => byte.toString(16).padStart(2, "0"))
+      .join("");
+    await env.DB.prepare("DELETE FROM admin_sessions WHERE expires_at <= unixepoch()").run();
+    await env.DB.prepare(`
+      INSERT INTO admin_sessions (token_hash, telegram_id, expires_at)
+      VALUES (?, ?, unixepoch() + 28800)
+    `).bind(await hashAuthValue(sessionToken), user.id).run();
+    return response({ token: sessionToken, expiresIn: 28800 }, 200, { "Cache-Control": "no-store" });
   }
 
   if (url.pathname === "/api/admin/state" && request.method === "GET") {
@@ -343,7 +429,10 @@ export default {
       for (const [key, value] of Object.entries(headers)) responseHeaders.set(key, value);
       return new Response(result.body, { status: result.status, headers: responseHeaders });
     } catch (error) {
-      console.error("SHOCK Worker request failed:", error);
+      console.error(JSON.stringify({
+        message: "SHOCK Worker request failed",
+        error: error instanceof Error ? error.message : String(error)
+      }));
       return response(
         { error: error.message || "Внутренняя ошибка сервера. Попробуйте позже." },
         error.status || 500,
