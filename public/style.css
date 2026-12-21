@@ -37,6 +37,10 @@ button, input { font: inherit; }
 .brand-mark { width: 30px; height: 30px; display: grid; place-items: center; border: 1px solid rgba(226, 239, 255, .55); border-radius: 10px; font-size: 17px; font-weight: 800; }
 .top-link { color: #c0d3ef; font-size: 14px; }
 .top-link span { color: var(--accent); margin-left: 5px; }
+.top-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.top-actions .top-link { font-size: 12px; }
+.top-contact-link { max-width: 230px; line-height: 1.4; }
+.top-divider { color: #7894bd; font-size: 15px; }
 .hero { min-height: 480px; display: grid; grid-template-columns: 1.05fr .95fr; align-items: center; gap: 30px; padding: 45px 0 52px; }
 .eyebrow, .section-label { margin: 0 0 17px; color: #a9c7f1; font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
 .eyebrow { display: flex; align-items: center; gap: 9px; }
@@ -185,6 +189,10 @@ h2 { margin: 0; font-size: 24px; letter-spacing: -.035em; }
 @media (max-width: 760px) {
   .page-shell { width: min(100% - 34px, 540px); }
   .topbar { min-height: 66px; }
+  .topbar { gap: 8px; }
+  .top-actions { max-width: 68%; flex-wrap: wrap; column-gap: 6px; row-gap: 2px; }
+  .top-actions .top-link { font-size: 10px; }
+  .top-contact-link { max-width: 155px; }
   .hero { min-height: auto; grid-template-columns: 1fr; gap: 5px; padding: 43px 0 34px; }
   .hero-copy { position: relative; z-index: 1; }
   h1 { font-size: clamp(41px, 11vw, 58px); }

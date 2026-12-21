@@ -6,7 +6,7 @@ const teams = [
   { id: "yellow", name: "Жёлтая", color: "#ffd84d", emoji: "🟡" },
   { id: "green", name: "Зелёная", color: "#54d99a", emoji: "🟢" }
 ];
-const miniAppVersion = "miniapp-team-focus-20261221";
+const miniAppVersion = "top-admin-contact-20261221";
 const teamNamesGenitive = {
   red: "Красных",
   blue: "Синих",
@@ -33,7 +33,10 @@ function corsHeaders(request, env) {
 }
 
 function adminIds(env) {
-  const ids = (env.ADMIN_TELEGRAM_IDS || "").split(",").map((id) => id.trim()).filter(Boolean);
+  const ids = [...new Set([
+    ...(env.ADMIN_TELEGRAM_IDS || "").split(","),
+    env.ADMIN_TELEGRAM_ID_SECOND || ""
+  ].map((id) => id.trim()).filter(Boolean))];
   if (ids.length > 2 || ids.some((id) => !/^\d+$/.test(id))) {
     throw new Error("ADMIN_TELEGRAM_IDS must contain no more than two numeric Telegram IDs.");
   }

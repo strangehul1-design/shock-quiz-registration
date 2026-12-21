@@ -108,8 +108,52 @@ test("Bot stores the sender's own contact before presenting the Mini App", async
   assert.deepEqual(storedContact, ["123456789", "+12025550123"]);
   assert.deepEqual(
     telegramRequests[1].payload.reply_markup.inline_keyboard[0][0].web_app,
-    { url: "https://strangehul1-design.github.io/shock-quiz-registration/?view=register&v=miniapp-team-focus-20261221" }
+    { url: "https://strangehul1-design.github.io/shock-quiz-registration/?view=register&v=top-admin-contact-20261221" }
   );
+});
+
+test("Additional Telegram admin ID can access the admin panel", async () => {
+  const response = await worker.fetch(new Request("https://api.example.test/api/admin/state", {
+    headers: {
+      "X-Telegram-Init-Data": createInitData(),
+      Origin: "https://strangehul1-design.github.io"
+    }
+  }), {
+    BOT_TOKEN: botToken,
+    ADMIN_TELEGRAM_ID_SECOND: "123456789",
+    SITE_ORIGIN: "https://strangehul1-design.github.io",
+    DB: {
+      prepare(query) {
+        if (query.includes("FROM registrations ORDER BY created_at DESC")) {
+          return { all: async () => ({ results: [] }) };
+        }
+        if (query.includes("SELECT capacity, is_open FROM settings")) {
+          return { first: async () => ({ capacity: 32, is_open: 1 }) };
+        }
+        if (query.includes("SELECT team, COUNT(*) AS count FROM registrations")) {
+          return { all: async () => ({ results: [] }) };
+        }
+        throw new Error(`Unexpected database query: ${query}`);
+      }
+    }
+  });
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    status: {
+      capacity: 32,
+      isOpen: true,
+      registered: 0,
+      remaining: 32,
+      teams: [
+        { id: "red", name: "Красная", color: "#ff5268", emoji: "🔴", count: 0, capacity: 8 },
+        { id: "blue", name: "Синяя", color: "#51a9ff", emoji: "🔵", count: 0, capacity: 8 },
+        { id: "yellow", name: "Жёлтая", color: "#ffd84d", emoji: "🟡", count: 0, capacity: 8 },
+        { id: "green", name: "Зелёная", color: "#54d99a", emoji: "🟢", count: 0, capacity: 8 }
+      ]
+    },
+    registrations: []
+  });
 });
 
 test("Cloudflare registration requires a previously verified Telegram contact", async () => {
