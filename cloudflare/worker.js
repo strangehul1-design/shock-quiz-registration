@@ -1,0 +1,354 @@
+import { verifyTelegramInitData } from "./auth.js";
+
+const teams = [
+  { id: "red", name: "Красная", color: "#ff5268", emoji: "🔴" },
+  { id: "blue", name: "Синяя", color: "#51a9ff", emoji: "🔵" },
+  { id: "yellow", name: "Жёлтая", color: "#ffd84d", emoji: "🟡" },
+  { id: "green", name: "Зелёная", color: "#54d99a", emoji: "🟢" }
+];
+
+function response(data, status, headers) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { ...headers, "Content-Type": "application/json; charset=utf-8" }
+  });
+}
+
+function corsHeaders(request, env) {
+  const headers = {
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, X-Telegram-Init-Data, X-Telegram-Bot-Api-Secret-Token",
+    "Vary": "Origin"
+  };
+  const origin = request.headers.get("Origin");
+  if (origin && origin === env.SITE_ORIGIN) headers["Access-Control-Allow-Origin"] = origin;
+  return headers;
+}
+
+function adminIds(env) {
+  const ids = (env.ADMIN_TELEGRAM_IDS || "").split(",").map((id) => id.trim()).filter(Boolean);
+  if (ids.length > 2 || ids.some((id) => !/^\d+$/.test(id))) {
+    throw new Error("ADMIN_TELEGRAM_IDS must contain no more than two numeric Telegram IDs.");
+  }
+  return ids;
+}
+
+function isAdmin(env, telegramId) {
+  return adminIds(env).includes(String(telegramId));
+}
+
+async function telegramApi(env, method, payload) {
+  if (!env.BOT_TOKEN) throw new Error("BOT_TOKEN is not configured.");
+  const result = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/${method}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  const data = await result.json();
+  if (!result.ok || !data.ok) {
+    throw new Error(`Telegram API ${method} failed: ${data.description || result.statusText}`);
+  }
+  return data.result;
+}
+
+async function sendMessage(env, chatId, text, replyMarkup) {
+  const payload = { chat_id: chatId, text };
+  if (replyMarkup) payload.reply_markup = replyMarkup;
+  await telegramApi(env, "sendMessage", payload);
+}
+
+async function requestJson(request) {
+  try {
+    const data = await request.json();
+    if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Invalid JSON object.");
+    return data;
+  } catch {
+    throw Object.assign(new Error("Некорректный JSON-запрос."), { status: 400 });
+  }
+}
+
+async function getStatus(db) {
+  const settings = await db.prepare(
+    "SELECT capacity, is_open FROM settings WHERE id = 1"
+  ).first();
+  const result = await db.prepare(
+    "SELECT team, COUNT(*) AS count FROM registrations GROUP BY team"
+  ).all();
+  const counts = Object.fromEntries(teams.map((team) => [team.id, 0]));
+  for (const row of result.results) counts[row.team] = Number(row.count);
+  const registered = Object.values(counts).reduce((sum, count) => sum + count, 0);
+  return {
+    capacity: Number(settings.capacity),
+    isOpen: Boolean(settings.is_open),
+    registered,
+    remaining: Math.max(0, Number(settings.capacity) - registered),
+    teams: teams.map((team) => ({
+      ...team,
+      count: counts[team.id],
+      capacity: Number(settings.capacity) / teams.length
+    }))
+  };
+}
+
+async function requireTelegramUser(request, env) {
+  const user = await verifyTelegramInitData(
+    request.headers.get("X-Telegram-Init-Data"),
+    env.BOT_TOKEN
+  );
+  if (!user) throw Object.assign(new Error("Откройте приложение через Telegram."), { status: 401 });
+  return user;
+}
+
+async function requireAdmin(request, env) {
+  const user = await requireTelegramUser(request, env);
+  if (!isAdmin(env, user.id)) {
+    throw Object.assign(new Error("Доступ разрешён только администраторам."), { status: 403 });
+  }
+  return user;
+}
+
+async function register(db, env, user, fullName) {
+  const existing = await db.prepare(
+    "SELECT 1 FROM registrations WHERE telegram_id = ?"
+  ).bind(user.id).first();
+  if (existing) throw Object.assign(new Error("Этот Telegram-аккаунт уже зарегистрирован."), { status: 409 });
+
+  for (let attempt = 0; attempt < teams.length; attempt += 1) {
+    const status = await getStatus(db);
+    if (!status.isOpen) throw Object.assign(new Error("Регистрация сейчас закрыта."), { status: 409 });
+    if (status.remaining < 1) throw Object.assign(new Error("Свободных мест больше нет."), { status: 409 });
+
+    const available = status.teams.filter((team) => team.count < team.capacity);
+    const leastFilled = Math.min(...available.map((team) => team.count));
+    const candidates = available.filter((team) => team.count === leastFilled);
+    const team = candidates[crypto.getRandomValues(new Uint32Array(1))[0] % candidates.length];
+
+    try {
+      await db.prepare(`
+        INSERT INTO registrations (telegram_id, full_name, username, team, created_at)
+        VALUES (?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      `).bind(user.id, fullName, user.username, team.id).run();
+    } catch (error) {
+      const message = String(error.message || error);
+      if (message.includes("ALREADY_REGISTERED") || message.includes("UNIQUE constraint failed")) {
+        throw Object.assign(new Error("Этот Telegram-аккаунт уже зарегистрирован."), { status: 409 });
+      }
+      if (message.includes("REGISTRATION_CLOSED")) {
+        throw Object.assign(new Error("Регистрация сейчас закрыта."), { status: 409 });
+      }
+      if (message.includes("REGISTRATION_FULL")) {
+        throw Object.assign(new Error("Свободных мест больше нет."), { status: 409 });
+      }
+      if (message.includes("TEAM_FULL")) continue;
+      throw error;
+    }
+
+    const username = user.username ? `@${user.username}` : user.id;
+    const note = [
+      "🎄 Новая регистрация на квиз ШОК",
+      `Участник: ${fullName}`,
+      `Telegram: ${username}`,
+      `Команда: ${team.emoji} ${team.name}`,
+      `Время: ${new Date().toLocaleString("ru-RU", { timeZone: "Europe/Moscow" })}`
+    ].join("\n");
+    const deliveries = await Promise.allSettled(
+      adminIds(env).map((adminId) => telegramApi(env, "sendMessage", { chat_id: adminId, text: note }))
+    );
+    deliveries.forEach((delivery, index) => {
+      if (delivery.status === "rejected") {
+        console.error(`Telegram notification failed for admin ${adminIds(env)[index]}:`, delivery.reason);
+      }
+    });
+
+    return {
+      team,
+      notificationDelivered: deliveries.some((delivery) => delivery.status === "fulfilled"),
+      status: await getStatus(db)
+    };
+  }
+
+  throw Object.assign(new Error("Команды только что заполнились. Попробуйте ещё раз."), { status: 409 });
+}
+
+async function handleBotUpdate(env, update) {
+  const message = update.message;
+  if (!message?.text || message.chat?.type !== "private") return;
+  const match = message.text.trim().match(/^(\/[A-Za-z]+)(?:@[A-Za-z0-9_]+)?(?:\s+(.*))?$/s);
+  if (!match) return;
+
+  const command = match[1].toLowerCase();
+  const argument = (match[2] || "").trim();
+  const chatId = message.chat.id;
+  const telegramId = String(message.from.id);
+  const siteUrl = env.SITE_URL.endsWith("/") ? env.SITE_URL : `${env.SITE_URL}/`;
+
+  if (command === "/start") {
+    await sendMessage(env, chatId, "🎄 Добро пожаловать на новогодний квиз ШОК!\nОткройте приложение, чтобы зарегистрироваться и выбрать команду.", {
+      inline_keyboard: [[{
+        text: "🎄 Открыть регистрацию",
+        web_app: { url: `${siteUrl}?view=register` }
+      }]]
+    });
+    return;
+  }
+  if (command === "/id") {
+    await sendMessage(env, chatId, `Ваш Telegram ID: ${telegramId}`);
+    return;
+  }
+
+  if (!isAdmin(env, telegramId)) {
+    if (["/admin", "/status", "/open", "/close", "/capacity"].includes(command)) {
+      await sendMessage(env, chatId, "Команда доступна только администраторам.");
+    }
+    return;
+  }
+
+  if (command === "/admin") {
+    await sendMessage(env, chatId, "Панель администрирования:", {
+      inline_keyboard: [[{
+        text: "Открыть панель управления",
+        web_app: { url: new URL("admin.html", siteUrl).toString() }
+      }]]
+    });
+    return;
+  }
+  if (command === "/status") {
+    const status = await getStatus(env.DB);
+    const lines = status.teams.map((team) => `${team.emoji} ${team.name}: ${team.count}/${team.capacity}`);
+    await sendMessage(env, chatId,
+      `Регистрация: ${status.isOpen ? "открыта" : "закрыта"}\nУчастники: ${status.registered}/${status.capacity}\nОсталось мест: ${status.remaining}\n\n${lines.join("\n")}`
+    );
+    return;
+  }
+
+  if (command === "/open" || command === "/close") {
+    const current = await getStatus(env.DB);
+    try {
+      await env.DB.prepare(
+        "UPDATE settings SET capacity = ?, is_open = ? WHERE id = 1"
+      ).bind(current.capacity, command === "/open" ? 1 : 0).run();
+      const status = await getStatus(env.DB);
+      await sendMessage(env, chatId, status.isOpen
+        ? `Регистрация открыта. Свободно мест: ${status.remaining}.`
+        : `Регистрация закрыта. Зарегистрировано: ${status.registered}/${status.capacity}.`
+      );
+    } catch (error) {
+      await sendMessage(env, chatId, userFriendlySettingsError(error));
+    }
+    return;
+  }
+  if (command === "/capacity") {
+    const capacity = Number(argument);
+    if (!Number.isInteger(capacity)) {
+      await sendMessage(env, chatId, "Укажите лимит, кратный 4.\nПример: /capacity 32");
+      return;
+    }
+    const current = await getStatus(env.DB);
+    try {
+      await env.DB.prepare(
+        "UPDATE settings SET capacity = ?, is_open = ? WHERE id = 1"
+      ).bind(capacity, current.isOpen ? 1 : 0).run();
+      await sendMessage(env, chatId, `Лимит установлен: ${capacity} участников (до ${capacity / 4} в каждой команде).`);
+    } catch (error) {
+      await sendMessage(env, chatId, userFriendlySettingsError(error));
+    }
+  }
+}
+
+function userFriendlySettingsError(error) {
+  const message = String(error.message || error);
+  if (message.includes("INVALID_CAPACITY")) return "Количество мест должно быть кратно 4 и не меньше 4.";
+  if (message.includes("CAPACITY_BELOW_REGISTERED")) {
+    return "Нельзя уменьшить лимит ниже уже зарегистрированных участников и распределённых мест.";
+  }
+  if (message.includes("REGISTRATION_FULL")) {
+    return "Все места уже заняты. Увеличьте лимит, чтобы открыть регистрацию.";
+  }
+  return "Не удалось изменить настройки. Проверьте конфигурацию сервера.";
+}
+
+async function route(request, env) {
+  const url = new URL(request.url);
+  if (url.pathname === "/api/health" && request.method === "GET") return response({ ok: true }, 200, {});
+  if (url.pathname === "/api/status" && request.method === "GET") {
+    return response(await getStatus(env.DB), 200, {});
+  }
+
+  if (url.pathname === "/api/register" && request.method === "POST") {
+    const user = await requireTelegramUser(request, env);
+    const input = await requestJson(request);
+    const fullName = typeof input.fullName === "string" ? input.fullName.trim() : "";
+    if ([...fullName].length < 2 || [...fullName].length > 80) {
+      throw Object.assign(new Error("Введите имя или ФИО (от 2 до 80 символов)."), { status: 400 });
+    }
+    const registration = await register(env.DB, env, user, fullName);
+    return response(registration, 201, {});
+  }
+
+  if (url.pathname === "/api/admin/state" && request.method === "GET") {
+    await requireAdmin(request, env);
+    const rows = await env.DB.prepare(`
+      SELECT full_name AS fullName, username, team, created_at AS createdAt
+      FROM registrations ORDER BY created_at DESC
+    `).all();
+    return response({ status: await getStatus(env.DB), registrations: rows.results }, 200, {});
+  }
+
+  if (url.pathname === "/api/admin/settings" && request.method === "POST") {
+    await requireAdmin(request, env);
+    const input = await requestJson(request);
+    if (!Number.isInteger(input.capacity) || typeof input.isOpen !== "boolean") {
+      throw Object.assign(new Error("Некорректные настройки регистрации."), { status: 400 });
+    }
+    try {
+      await env.DB.prepare(
+        "UPDATE settings SET capacity = ?, is_open = ? WHERE id = 1"
+      ).bind(input.capacity, input.isOpen ? 1 : 0).run();
+    } catch (error) {
+      throw Object.assign(new Error(userFriendlySettingsError(error)), { status: 400 });
+    }
+    return response({ status: await getStatus(env.DB) }, 200, {});
+  }
+
+  if (url.pathname === "/webhook" && request.method === "POST") {
+    const secret = request.headers.get("X-Telegram-Bot-Api-Secret-Token") || "";
+    if (!env.WEBHOOK_SECRET || !constantTimeEqual(secret, env.WEBHOOK_SECRET)) {
+      return new Response("Forbidden", { status: 403 });
+    }
+    const update = await request.json();
+    await handleBotUpdate(env, update);
+    return new Response("ok");
+  }
+
+  return response({ error: "Маршрут не найден." }, 404, {});
+}
+
+function constantTimeEqual(left, right) {
+  if (left.length !== right.length) return false;
+  let difference = 0;
+  for (let index = 0; index < left.length; index += 1) {
+    difference |= left.charCodeAt(index) ^ right.charCodeAt(index);
+  }
+  return difference === 0;
+}
+
+export default {
+  async fetch(request, env) {
+    const headers = corsHeaders(request, env);
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
+
+    try {
+      const result = await route(request, env);
+      const responseHeaders = new Headers(result.headers);
+      for (const [key, value] of Object.entries(headers)) responseHeaders.set(key, value);
+      return new Response(result.body, { status: result.status, headers: responseHeaders });
+    } catch (error) {
+      console.error("SHOCK Worker request failed:", error);
+      return response(
+        { error: error.message || "Внутренняя ошибка сервера. Попробуйте позже." },
+        error.status || 500,
+        headers
+      );
+    }
+  }
+};
