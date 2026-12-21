@@ -18,11 +18,7 @@ window.addEventListener("pageshow", () => {
   const root = document.documentElement;
   const previousScrollBehavior = root.style.scrollBehavior;
   root.style.scrollBehavior = "auto";
-  if (isRegistrationView) {
-    document.querySelector("#register").scrollIntoView({ block: "start" });
-  } else {
-    window.scrollTo(0, 0);
-  }
+  window.scrollTo(0, 0);
   root.style.scrollBehavior = previousScrollBehavior;
 }, { once: true });
 

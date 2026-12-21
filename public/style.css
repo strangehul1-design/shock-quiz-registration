@@ -82,6 +82,10 @@ h2 { margin: 0; font-size: 24px; letter-spacing: -.035em; }
 .registration-view .input-row input, .registration-view .spin-button { min-height: 66px; font-size: 16px; }
 .registration-view .input-row input { height: 66px; }
 .registration-view .spin-button { font-size: 15px; }
+.registration-view .hero { min-height: 0; grid-template-columns: 1fr; padding: 28px 0 24px; }
+.registration-view .eyebrow, .registration-view .hero-text, .registration-view #register-link,
+.registration-view .secure-note, .registration-view .hero-art { display: none; }
+.registration-view h1 { font-size: clamp(36px, 5vw, 50px); }
 .capacity-top { display: flex; justify-content: space-between; gap: 12px; font-size: 15px; color: #c1d1e9; }
 .capacity-top span:last-child { color: #f0f6ff; font-size: 21px; font-weight: 800; }
 .capacity-track { height: 6px; border-radius: 8px; margin: 12px 0 8px; overflow: hidden; background: rgba(224, 238, 255, .13); }
@@ -195,6 +199,8 @@ h2 { margin: 0; font-size: 24px; letter-spacing: -.035em; }
   .registration-view .registration-intro { padding: 22px 20px 18px; }
   .registration-view .registration-intro h2 { font-size: 25px; }
   .registration-view .registration-content { gap: 20px; padding: 22px 20px 24px; }
+  .registration-view .hero { padding: 20px 0 18px; }
+  .registration-view h1 { font-size: clamp(34px, 9vw, 42px); }
   .input-row { flex-direction: column; }
   .input-row input, .spin-button { width: 100%; }
   .capacity-top span:last-child { font-size: 20px; }

@@ -108,7 +108,7 @@ test("Bot stores the sender's own contact before presenting the Mini App", async
   assert.deepEqual(storedContact, ["123456789", "+12025550123"]);
   assert.deepEqual(
     telegramRequests[1].payload.reply_markup.inline_keyboard[0][0].web_app,
-    { url: "https://strangehul1-design.github.io/shock-quiz-registration/?view=register&v=registration-focus-help-20261221" }
+    { url: "https://strangehul1-design.github.io/shock-quiz-registration/?view=register&v=miniapp-team-focus-20261221" }
   );
 });
 
