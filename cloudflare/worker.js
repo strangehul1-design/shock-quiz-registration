@@ -6,7 +6,7 @@ const teams = [
   { id: "yellow", name: "Жёлтая", color: "#ffd84d", emoji: "🟡" },
   { id: "green", name: "Зелёная", color: "#54d99a", emoji: "🟢" }
 ];
-const miniAppVersion = "age-check-20261221";
+const miniAppVersion = "age-guidance-20261221";
 const teamNamesGenitive = {
   red: "Красных",
   blue: "Синих",
