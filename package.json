@@ -8,6 +8,7 @@
   },
   "scripts": {
     "start": "node src/server.js",
+    "set-webhook": "node scripts/set-webhook.js",
     "test": "node --test"
   },
   "dependencies": {
@@ -15,5 +16,8 @@
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "grammy": "^1.35.0"
+  },
+  "devDependencies": {
+    "php-parser": "^3.7.0"
   }
 }
