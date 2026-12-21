@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#071b45">
+    <meta name="description" content="Новогодний квиз ШОК — зарегистрируйся и узнай свою команду!">
+    <title>ШОК — новогодний квиз</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  </head>
+  <body>
+    <div class="snow" aria-hidden="true"></div>
+    <div class="page-shell">
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="ШОК — на главную"><span class="brand-mark">Ш</span><span>квиз <b>ШОК</b></span></a>
+        <a class="top-link" href="#teams">Наши команды <span aria-hidden="true">↘</span></a>
+      </header>
+
+      <main>
+        <section class="hero">
+          <div class="hero-copy">
+            <p class="eyebrow"><span class="eyebrow-dot"></span> Новогодняя регистрация открыта</p>
+            <h1>Поймай свой<br><span>новогодний ШОК</span></h1>
+            <p class="hero-text">Собирай команду, заряжайся праздничным настроением и приходи на квиз, который встряхнёт этот год!</p>
+            <a class="button button-primary" id="register-link" href="#register">
+              <span>Зарегистрироваться</span><span class="button-arrow" aria-hidden="true">↗</span>
+            </a>
+            <p class="secure-note"><span aria-hidden="true">✦</span> Регистрация проходит через Telegram</p>
+          </div>
+          <div class="hero-art" aria-label="Новогодний подарок">
+            <span class="orbit orbit-one"></span><span class="orbit orbit-two"></span>
+            <span class="art-spark spark-one">✦</span><span class="art-spark spark-two">✧</span>
+            <div class="gift">
+              <div class="gift-lid"></div><div class="gift-box"><span class="gift-ribbon"></span></div>
+              <div class="gift-bow"><i></i><i></i><b></b></div>
+            </div>
+            <span class="art-caption">a little holiday magic</span>
+          </div>
+        </section>
+
+        <section class="registration-card" id="register" aria-labelledby="registration-title">
+          <div class="registration-intro">
+            <div>
+              <p class="section-label">Твой следующий шаг</p>
+              <h2 id="registration-title">Займи своё место</h2>
+            </div>
+            <span class="snowflake-icon" aria-hidden="true">❄</span>
+          </div>
+          <div class="registration-content">
+            <div class="capacity">
+              <div class="capacity-top"><span>Участники</span><span id="capacity-count">Загружаем…</span></div>
+              <div class="capacity-track"><span id="capacity-bar"></span></div>
+              <p id="capacity-note">Проверяем свободные места</p>
+            </div>
+            <form id="registration-form" class="registration-form" hidden>
+              <label for="full-name">Как к тебе обращаться?</label>
+              <div class="input-row">
+                <input id="full-name" name="fullName" autocomplete="name" maxlength="80" placeholder="Имя или ФИО" required>
+                <button class="button button-primary spin-button" id="spin-button" type="submit">
+                  <span>Выбрать команду</span><span aria-hidden="true">✦</span>
+                </button>
+              </div>
+              <p class="form-hint">Команда выпадет случайно — но места распределяются поровну.</p>
+            </form>
+            <div class="result" id="registration-result" aria-live="polite"></div>
+            <p class="registration-message" id="registration-message" aria-live="polite"></p>
+          </div>
+        </section>
+
+        <section class="teams-section" id="teams">
+          <div class="section-heading">
+            <div><p class="section-label">Четыре цвета. Одна большая игра.</p><h2>Какая команда ждёт тебя?</h2></div>
+            <p>Колесо решит — просто нажми кнопку регистрации.</p>
+          </div>
+          <div class="team-grid" id="team-grid">
+            <article class="team-card team-red"><span class="team-orb"></span><div><h3>Красные</h3><p>Огонь и характер</p></div><b class="team-count">—</b></article>
+            <article class="team-card team-blue"><span class="team-orb"></span><div><h3>Синие</h3><p>Холодный расчёт</p></div><b class="team-count">—</b></article>
+            <article class="team-card team-yellow"><span class="team-orb"></span><div><h3>Жёлтые</h3><p>Свет и энергия</p></div><b class="team-count">—</b></article>
+            <article class="team-card team-green"><span class="team-orb"></span><div><h3>Зелёные</h3><p>Свежие идеи</p></div><b class="team-count">—</b></article>
+          </div>
+        </section>
+
+        <section class="how-section">
+          <p class="section-label">Всё просто</p>
+          <div class="how-steps">
+            <article><span>01</span><h3>Открой бота</h3><p>Нажми «Зарегистрироваться» и перейди в Telegram.</p></article>
+            <article><span>02</span><h3>Заполни имя</h3><p>Бот проверит твой аккаунт — повторная регистрация невозможна.</p></article>
+            <article><span>03</span><h3>Крути колесо</h3><p>Узнай цвет своей команды и готовься к игре!</p></article>
+          </div>
+        </section>
+      </main>
+
+      <footer class="footer"><a class="brand" href="#"><span class="brand-mark">Ш</span><span>квиз <b>ШОК</b></span></a><p>Пусть этот год закончится ярко <span aria-hidden="true">✦</span></p></footer>
+    </div>
+    <script src="config.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

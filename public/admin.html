@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#071b45">
+    <title>Админ-панель — ШОК</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  </head>
+  <body class="admin-page">
+    <div class="snow" aria-hidden="true"></div>
+    <div class="page-shell">
+      <header class="topbar">
+        <a class="brand" href="./"><span class="brand-mark">Ш</span><span>квиз <b>ШОК</b></span></a>
+        <a class="top-link" href="./">На сайт <span aria-hidden="true">↗</span></a>
+      </header>
+      <main class="admin-main">
+        <p class="section-label">Только для администраторов</p>
+        <h1>Панель <span>управления</span></h1>
+        <p class="hero-text" id="admin-message" aria-live="polite">Проверяем доступ…</p>
+        <section id="admin-content" hidden>
+          <div class="registration-card">
+            <div class="registration-intro">
+              <div><p class="section-label">Регистрация</p><h2 id="admin-summary">Загрузка…</h2></div>
+              <span class="snowflake-icon" aria-hidden="true">❄</span>
+            </div>
+            <div class="registration-content">
+              <div class="admin-controls">
+                <label for="capacity-input">Всего участников (кратно 4)
+                  <input id="capacity-input" type="number" min="4" step="4" value="32">
+                </label>
+                <button class="button button-secondary" id="save-capacity" type="button">Сохранить лимит</button>
+              </div>
+              <div class="admin-controls">
+                <button class="button button-primary" id="toggle-registration" type="button">Открыть регистрацию</button>
+                <span class="admin-status" id="admin-status"></span>
+              </div>
+            </div>
+          </div>
+          <div class="admin-toolbar">
+            <div><p class="section-label">Список участников</p><h2>Зарегистрированные</h2></div>
+            <button class="button button-secondary" id="refresh-list" type="button">Обновить список</button>
+          </div>
+          <div class="admin-table-wrap">
+            <table class="admin-table">
+              <thead><tr><th>Имя / ФИО</th><th>Telegram</th><th>Команда</th><th>Дата регистрации</th></tr></thead>
+              <tbody id="registrations-body"></tbody>
+            </table>
+            <div class="admin-empty" id="empty-list" hidden>Пока никто не зарегистрировался.</div>
+          </div>
+        </section>
+      </main>
+      <footer class="footer"><a class="brand" href="./"><span class="brand-mark">Ш</span><span>квиз <b>ШОК</b></span></a><p>Доступ проверяется через Telegram</p></footer>
+    </div>
+    <script src="config.js"></script>
+    <script src="admin.js"></script>
+  </body>
+</html>
