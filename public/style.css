@@ -204,4 +204,5 @@ h2 { margin: 0; font-size: 21px; letter-spacing: -.035em; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
+  .snowflake { animation-duration: 30s !important; animation-iteration-count: infinite !important; }
 }

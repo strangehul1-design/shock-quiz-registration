@@ -6,6 +6,7 @@ const teams = [
   { id: "yellow", name: "Жёлтая", color: "#ffd84d", emoji: "🟡" },
   { id: "green", name: "Зелёная", color: "#54d99a", emoji: "🟢" }
 ];
+const miniAppVersion = "contact-20261221";
 
 function response(data, status, headers) {
   return new Response(JSON.stringify(data), {
@@ -58,10 +59,12 @@ function contactKeyboard() {
 }
 
 function miniAppKeyboard(siteUrl, path = "?view=register", label = "🎄 Открыть регистрацию") {
+  const appUrl = new URL(path, siteUrl);
+  appUrl.searchParams.set("v", miniAppVersion);
   return {
     inline_keyboard: [[{
       text: label,
-      web_app: { url: `${siteUrl}${path}` }
+      web_app: { url: appUrl.toString() }
     }]]
   };
 }
@@ -349,12 +352,12 @@ export async function handleBotUpdate(env, update) {
   }
 
   if (command === "/admin") {
-    await sendMessage(env, chatId, "Панель администрирования:", {
-      inline_keyboard: [[{
-        text: "Открыть панель управления",
-        web_app: { url: new URL("admin.html", siteUrl).toString() }
-      }]]
-    });
+    await sendMessage(
+      env,
+      chatId,
+      "Панель администрирования:",
+      miniAppKeyboard(siteUrl, "admin.html", "Открыть панель управления")
+    );
     return;
   }
   if (command === "/status") {

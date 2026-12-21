@@ -176,7 +176,7 @@ function addSnowflakes() {
   for (let index = 0; index < 36; index += 1) {
     const flake = document.createElement("span");
     flake.className = "snowflake";
-    flake.textContent = Math.random() > 0.6 ? "✦" : "·";
+    flake.textContent = Math.random() > 0.3 ? "❄" : "✦";
     flake.style.left = `${Math.random() * 100}%`;
     flake.style.opacity = `${0.2 + Math.random() * 0.6}`;
     flake.style.fontSize = `${7 + Math.random() * 11}px`;
