@@ -108,7 +108,7 @@ test("Bot stores the sender's own contact before presenting the Mini App", async
   assert.deepEqual(storedContact, ["123456789", "+12025550123"]);
   assert.deepEqual(
     telegramRequests[1].payload.reply_markup.inline_keyboard[0][0].web_app,
-    { url: "https://strangehul1-design.github.io/shock-quiz-registration/?view=register&v=wheel-admin-snow-20261221" }
+    { url: "https://strangehul1-design.github.io/shock-quiz-registration/?view=register&v=wheel-admin-snow-text-20261221" }
   );
 });
 
@@ -140,6 +140,154 @@ test("Cloudflare registration requires a previously verified Telegram contact", 
   assert.equal(response.status, 403);
   assert.match((await response.json()).error, /подтвердите свой контакт/i);
   assert.equal(response.headers.get("Access-Control-Allow-Origin"), "https://strangehul1-design.github.io");
+});
+
+test("Registration completion notifies the participant of the assigned team once", async () => {
+  const originalFetch = globalThis.fetch;
+  const telegramMessages = [];
+  let notifiedAt = null;
+  globalThis.fetch = async (url, options) => {
+    telegramMessages.push({ url, payload: JSON.parse(options.body) });
+    return new Response(JSON.stringify({ ok: true, result: {} }), { status: 200 });
+  };
+  const env = {
+    BOT_TOKEN: botToken,
+    SITE_ORIGIN: "https://strangehul1-design.github.io",
+    DB: {
+      prepare(query) {
+        if (query.includes("SELECT full_name AS fullName, team, participant_notified_at")) {
+          return {
+            bind: () => ({
+              first: async () => ({
+                fullName: "Test User",
+                team: "red",
+                participantNotifiedAt: notifiedAt
+              })
+            })
+          };
+        }
+        assert.match(query, /UPDATE registrations SET participant_notified_at = unixepoch\(\)/);
+        return {
+          bind: () => ({
+            first: async () => {
+              notifiedAt = 1;
+              return { participantNotifiedAt: notifiedAt };
+            }
+          })
+        };
+      }
+    }
+  };
+
+  try {
+    const makeRequest = () => new Request("https://api.example.test/api/register/complete", {
+      method: "POST",
+      headers: {
+        "X-Telegram-Init-Data": createInitData(),
+        Origin: env.SITE_ORIGIN
+      }
+    });
+    const first = await worker.fetch(makeRequest(), env);
+    const second = await worker.fetch(makeRequest(), env);
+
+    assert.deepEqual(await first.json(), { notificationDelivered: true });
+    assert.deepEqual(await second.json(), { notificationDelivered: true, alreadyNotified: true });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  assert.equal(telegramMessages.length, 1);
+  assert.equal(telegramMessages[0].payload.chat_id, "123456789");
+  assert.match(telegramMessages[0].payload.text, /Ты в команде Красных/);
+});
+
+test("Admin team changes and removals notify participants with the supplied reason", async () => {
+  const originalFetch = globalThis.fetch;
+  const telegramMessages = [];
+  let registration = { fullName: "Test User", team: "red", exists: true };
+  globalThis.fetch = async (url, options) => {
+    telegramMessages.push(JSON.parse(options.body));
+    return new Response(JSON.stringify({ ok: true, result: {} }), { status: 200 });
+  };
+  const env = {
+    BOT_TOKEN: botToken,
+    ADMIN_TELEGRAM_IDS: "123456789",
+    SITE_ORIGIN: "https://strangehul1-design.github.io",
+    DB: {
+      prepare(query) {
+        if (query.includes("SELECT team, full_name AS fullName FROM registrations")) {
+          return { bind: () => ({ first: async () => registration.exists ? registration : null }) };
+        }
+        if (query.includes("SELECT full_name AS fullName, team FROM registrations")) {
+          return { bind: () => ({ first: async () => registration.exists ? registration : null }) };
+        }
+        if (/UPDATE registrations\s+SET full_name/.test(query)) {
+          return {
+            bind: (fullName, username, team) => ({
+              run: async () => {
+                registration.fullName = fullName;
+                registration.team = team;
+                return { meta: { changes: 1 } };
+              }
+            })
+          };
+        }
+        if (query.includes("DELETE FROM registrations")) {
+          return { bind: () => ({ run: async () => { registration.exists = false; return { meta: { changes: 1 } }; } }) };
+        }
+        if (query.includes("SELECT capacity, is_open FROM settings")) {
+          return { first: async () => ({ capacity: 32, is_open: 1 }) };
+        }
+        if (query.includes("SELECT team, COUNT(*) AS count FROM registrations")) {
+          return { all: async () => ({ results: registration.exists ? [{ team: registration.team, count: 1 }] : [] }) };
+        }
+        throw new Error(`Unexpected database query: ${query}`);
+      }
+    }
+  };
+
+  try {
+    const headers = {
+      "Content-Type": "application/json",
+      "X-Telegram-Init-Data": createInitData(),
+      Origin: env.SITE_ORIGIN
+    };
+    const changeResponse = await worker.fetch(new Request(
+      "https://api.example.test/api/admin/registrations/123456789",
+      {
+        method: "PATCH",
+        headers,
+        body: JSON.stringify({
+          fullName: "Test User",
+          username: "",
+          team: "blue",
+          phoneNumber: "",
+          reason: "Баланс команд"
+        })
+      }
+    ), env);
+    const deleteResponse = await worker.fetch(new Request(
+      "https://api.example.test/api/admin/registrations/123456789",
+      {
+        method: "DELETE",
+        headers,
+        body: JSON.stringify({ reason: "Участник попросил удалить запись" })
+      }
+    ), env);
+
+    assert.equal(changeResponse.status, 200);
+    assert.equal((await changeResponse.json()).notificationDelivered, true);
+    assert.equal(deleteResponse.status, 200);
+    assert.equal((await deleteResponse.json()).notificationDelivered, true);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  assert.equal(telegramMessages.length, 2);
+  assert.match(telegramMessages[0].text, /Синих/);
+  assert.match(telegramMessages[0].text, /Баланс команд/);
+  assert.match(telegramMessages[1].text, /регистрация.*отменена/i);
+  assert.match(telegramMessages[1].text, /Участник попросил удалить запись/);
 });
 
 test("Cloudflare registration chooses randomly only among the least-filled teams", () => {

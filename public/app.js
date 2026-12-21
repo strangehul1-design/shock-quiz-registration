@@ -1,7 +1,7 @@
 const config = window.SHOCK_CONFIG || {};
 const apiBaseUrl = (config.apiBaseUrl || "").replace(/\/+$/, "");
 const telegram = window.Telegram?.WebApp;
-const teamNames = { red: "Красная", blue: "Синяя", yellow: "Жёлтая", green: "Зелёная" };
+const teamNames = { red: "Красных", blue: "Синих", yellow: "Жёлтых", green: "Зелёных" };
 const teamEmojis = { red: "🔴", blue: "🔵", yellow: "🟡", green: "🟢" };
 const params = new URLSearchParams(window.location.search);
 const isRegistrationView = params.get("view") === "register";
@@ -26,7 +26,6 @@ function showMessage(text) {
 function setRegistrationMode() {
   if (!isRegistrationView) return;
   document.querySelector("#registration-title").textContent = "Выбери свою команду";
-  document.querySelector("#register").scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
 function updateStatus(status) {
@@ -94,11 +93,11 @@ function showTeamResult(team, notificationDelivered) {
   emoji.className = "result-color";
   emoji.textContent = team.emoji || teamEmojis[team.id];
   const title = document.createElement("h3");
-  title.textContent = `Ты в команде «${team.name || teamNames[team.id]}»!`;
+  title.textContent = `Ты в команде ${teamNames[team.id]}!`;
   const subtitle = document.createElement("p");
   subtitle.textContent = notificationDelivered
     ? "Запись сохранена. Удачи на квизе!"
-    : "Запись сохранена, но организатор не получил уведомление.";
+    : "Запись сохранена, но не удалось отправить подтверждение в Telegram.";
   card.append(emoji, title, subtitle);
   result.append(card);
 }
@@ -148,7 +147,21 @@ form.addEventListener("submit", async (event) => {
     buttonLabel.textContent = "Колесо крутится…";
     spinButton.classList.add("spinning");
     await spinWheel(data.team.id);
-    showTeamResult(data.team, data.notificationDelivered);
+    let notificationDelivered = false;
+    try {
+      const notificationResponse = await fetch(`${apiBaseUrl}/api/register/complete`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Telegram-Init-Data": telegram.initData
+        }
+      });
+      const notification = await notificationResponse.json();
+      notificationDelivered = notificationResponse.ok && notification.notificationDelivered;
+    } catch {
+      notificationDelivered = false;
+    }
+    showTeamResult(data.team, notificationDelivered);
     updateStatus(data.status);
   } catch (error) {
     showMessage(error.message);

@@ -66,18 +66,35 @@ function renderRegistrations(registrations) {
     saveButton.type = "button";
     saveButton.textContent = "Сохранить";
     saveButton.addEventListener("click", async () => {
+      const teamChanged = teamSelect.value !== registration.team;
+      const reason = teamChanged
+        ? window.prompt(`Укажите причину смены команды для участника «${registration.fullName}».`)
+        : "";
+      if (teamChanged && (!reason || !reason.trim())) {
+        teamSelect.value = registration.team;
+        if (reason !== null) adminMessage.textContent = "Для смены команды укажите причину.";
+        return;
+      }
+
       saveButton.disabled = true;
       try {
-        await api(`/api/admin/registrations/${encodeURIComponent(registration.telegramId)}`, {
+        const result = await api(`/api/admin/registrations/${encodeURIComponent(registration.telegramId)}`, {
           method: "PATCH",
           body: JSON.stringify({
             fullName: nameInput.value,
             username: registration.username || "",
             team: teamSelect.value,
-            phoneNumber: registration.phoneNumber || ""
+            phoneNumber: registration.phoneNumber || "",
+            reason: reason.trim()
           })
         });
-        if (await refresh()) adminMessage.textContent = "Данные участника обновлены.";
+        if (await refresh()) {
+          adminMessage.textContent = teamChanged && !result.notificationDelivered
+            ? "Команда изменена, но Telegram не доставил уведомление участнику."
+            : teamChanged
+              ? "Команда изменена, участник уведомлён в Telegram."
+              : "Данные участника обновлены.";
+        }
       } catch (error) {
         adminMessage.textContent = error.message;
       } finally {
@@ -90,13 +107,23 @@ function renderRegistrations(registrations) {
     deleteButton.type = "button";
     deleteButton.textContent = "Удалить";
     deleteButton.addEventListener("click", async () => {
-      if (!window.confirm(`Удалить участника «${registration.fullName}»?`)) return;
+      const reason = window.prompt(`Укажите причину удаления участника «${registration.fullName}».`);
+      if (!reason || !reason.trim()) {
+        if (reason !== null) adminMessage.textContent = "Для удаления укажите причину.";
+        return;
+      }
+      if (!window.confirm(`Удалить участника «${registration.fullName}» и уведомить его в Telegram?`)) return;
       deleteButton.disabled = true;
       try {
-        await api(`/api/admin/registrations/${encodeURIComponent(registration.telegramId)}`, {
-          method: "DELETE"
+        const result = await api(`/api/admin/registrations/${encodeURIComponent(registration.telegramId)}`, {
+          method: "DELETE",
+          body: JSON.stringify({ reason: reason.trim() })
         });
-        if (await refresh()) adminMessage.textContent = "Участник удалён, свободное место обновлено.";
+        if (await refresh()) {
+          adminMessage.textContent = result.notificationDelivered
+            ? "Участник удалён и уведомлён в Telegram."
+            : "Участник удалён, но Telegram не доставил уведомление.";
+        }
       } catch (error) {
         adminMessage.textContent = error.message;
       } finally {

@@ -6,7 +6,13 @@ const teams = [
   { id: "yellow", name: "Жёлтая", color: "#ffd84d", emoji: "🟡" },
   { id: "green", name: "Зелёная", color: "#54d99a", emoji: "🟢" }
 ];
-const miniAppVersion = "wheel-admin-snow-20261221";
+const miniAppVersion = "wheel-admin-snow-text-20261221";
+const teamNamesGenitive = {
+  red: "Красных",
+  blue: "Синих",
+  yellow: "Жёлтых",
+  green: "Зелёных"
+};
 
 function response(data, status, headers) {
   return new Response(JSON.stringify(data), {
@@ -245,7 +251,7 @@ async function register(db, env, user, fullName) {
 
     return {
       team,
-      notificationDelivered: deliveries.some((delivery) => delivery.status === "fulfilled"),
+      adminNotificationDelivered: deliveries.some((delivery) => delivery.status === "fulfilled"),
       status: await getStatus(db)
     };
   }
@@ -457,6 +463,50 @@ async function route(request, env) {
     return response(registration, 201, {});
   }
 
+  if (url.pathname === "/api/register/complete" && request.method === "POST") {
+    const user = await verifyTelegramInitData(
+      request.headers.get("X-Telegram-Init-Data") || "",
+      env.BOT_TOKEN
+    );
+    if (!user) throw Object.assign(new Error("Откройте регистрацию через Telegram."), { status: 401 });
+    const registration = await env.DB.prepare(`
+      SELECT full_name AS fullName, team, participant_notified_at AS participantNotifiedAt
+      FROM registrations WHERE telegram_id = ?
+    `).bind(user.id).first();
+    if (!registration) {
+      throw Object.assign(new Error("Регистрация не найдена."), { status: 404 });
+    }
+    if (registration.participantNotifiedAt) {
+      return response({ notificationDelivered: true, alreadyNotified: true }, 200, {});
+    }
+
+    const claimed = await env.DB.prepare(`
+      UPDATE registrations SET participant_notified_at = unixepoch()
+      WHERE telegram_id = ? AND participant_notified_at IS NULL
+      RETURNING participant_notified_at AS participantNotifiedAt
+    `).bind(user.id).first();
+    if (!claimed) {
+      return response({ notificationDelivered: true, alreadyNotified: true }, 200, {});
+    }
+
+    try {
+      await telegramApi(env, "sendMessage", {
+        chat_id: user.id,
+        text: `🎉 Регистрация подтверждена!\nТы в команде ${teamNamesGenitive[registration.team]}.\nДо встречи на квизе, ${registration.fullName}!`
+      });
+      return response({ notificationDelivered: true }, 200, {});
+    } catch (error) {
+      await env.DB.prepare(
+        "UPDATE registrations SET participant_notified_at = NULL WHERE telegram_id = ?"
+      ).bind(user.id).run();
+      console.error(JSON.stringify({
+        message: "Telegram participant registration notification failed",
+        error: String(error)
+      }));
+      return response({ notificationDelivered: false }, 200, {});
+    }
+  }
+
   if (url.pathname === "/api/admin/session" && request.method === "POST") {
     const input = await requestJson(request);
     if (typeof input.nonce !== "string" || !/^[a-f0-9]{64}$/.test(input.nonce)) {
@@ -520,6 +570,15 @@ async function route(request, env) {
     }
     if (!team) throw Object.assign(new Error("Выберите одну из четырёх команд."), { status: 400 });
     const phoneNumber = normalizePhone(input.phoneNumber);
+    const currentRegistration = await env.DB.prepare(
+      "SELECT team, full_name AS fullName FROM registrations WHERE telegram_id = ?"
+    ).bind(registrationMatch[1]).first();
+    if (!currentRegistration) throw Object.assign(new Error("Участник не найден."), { status: 404 });
+    const teamChanged = currentRegistration.team !== team.id;
+    const reason = typeof input.reason === "string" ? input.reason.trim() : "";
+    if (teamChanged && (reason.length < 2 || reason.length > 500)) {
+      throw Object.assign(new Error("Укажите причину смены команды (от 2 до 500 символов)."), { status: 400 });
+    }
 
     try {
       const result = await env.DB.prepare(`
@@ -547,18 +606,55 @@ async function route(request, env) {
       }
       throw error;
     }
-    return response({ status: await getStatus(env.DB) }, 200, {});
+    let notificationDelivered = true;
+    if (teamChanged) {
+      try {
+        await telegramApi(env, "sendMessage", {
+          chat_id: registrationMatch[1],
+          text: `📢 Твоя команда на квизе ШОК изменена: ${teamNamesGenitive[team.id]}.\nПричина: ${reason}`
+        });
+      } catch (error) {
+        notificationDelivered = false;
+        console.error(JSON.stringify({
+          message: "Telegram participant team-change notification failed",
+          error: String(error)
+        }));
+      }
+    }
+    return response({ status: await getStatus(env.DB), notificationDelivered }, 200, {});
   }
 
   if (registrationMatch && request.method === "DELETE") {
     await requireAdmin(request, env);
+    const input = await requestJson(request);
+    const reason = typeof input.reason === "string" ? input.reason.trim() : "";
+    if (reason.length < 2 || reason.length > 500) {
+      throw Object.assign(new Error("Укажите причину удаления (от 2 до 500 символов)."), { status: 400 });
+    }
+    const registration = await env.DB.prepare(
+      "SELECT full_name AS fullName, team FROM registrations WHERE telegram_id = ?"
+    ).bind(registrationMatch[1]).first();
+    if (!registration) throw Object.assign(new Error("Участник не найден."), { status: 404 });
     const result = await env.DB.prepare(
       "DELETE FROM registrations WHERE telegram_id = ?"
     ).bind(registrationMatch[1]).run();
     if (result.meta.changes !== 1) {
       throw Object.assign(new Error("Участник не найден."), { status: 404 });
     }
-    return response({ status: await getStatus(env.DB) }, 200, {});
+    let notificationDelivered = true;
+    try {
+      await telegramApi(env, "sendMessage", {
+        chat_id: registrationMatch[1],
+        text: `Регистрация на квиз ШОК отменена.\nПричина: ${reason}`
+      });
+    } catch (error) {
+      notificationDelivered = false;
+      console.error(JSON.stringify({
+        message: "Telegram participant removal notification failed",
+        error: String(error)
+      }));
+    }
+    return response({ status: await getStatus(env.DB), notificationDelivered }, 200, {});
   }
 
   if (url.pathname === "/api/admin/settings" && request.method === "POST") {

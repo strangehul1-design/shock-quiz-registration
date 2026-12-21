@@ -10,9 +10,12 @@ test("Cloudflare D1 schema enforces registration state and balanced team capacit
     db.exec(readFileSync("cloudflare/migrations/0002_web_auth.sql", "utf8"));
     db.exec(readFileSync("cloudflare/migrations/0003_registration_management.sql", "utf8"));
     db.exec(readFileSync("cloudflare/migrations/0004_verified_contacts.sql", "utf8"));
+    db.exec(readFileSync("cloudflare/migrations/0005_participant_notifications.sql", "utf8"));
     assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE name = 'auth_nonces'").get());
     assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE name = 'admin_sessions'").get());
     assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE name = 'verified_contacts'").get());
+    assert.ok(db.prepare("PRAGMA table_info(registrations)").all()
+      .some((column) => column.name === "participant_notified_at"));
 
     const insert = db.prepare(`
       INSERT INTO registrations (telegram_id, full_name, username, team, created_at)
