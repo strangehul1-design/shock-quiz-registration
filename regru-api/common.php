@@ -180,7 +180,7 @@ function verifyInitData(array $config, ?string $initData): ?array
         array_keys($params),
         array_values($params)
     ));
-    $secretKey = hash_hmac('sha256', $config['bot_token'], 'WebAppData', true);
+    $secretKey = hash_hmac('sha256', 'WebAppData', $config['bot_token'], true);
     $calculatedHash = hash_hmac('sha256', $dataCheckString, $secretKey);
     if (!hash_equals($calculatedHash, strtolower($receivedHash))) {
         return null;

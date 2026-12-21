@@ -1,68 +1,57 @@
 const config = window.SHOCK_CONFIG || {};
 const apiBaseUrl = (config.apiBaseUrl || "").replace(/\/+$/, "");
+const telegram = window.Telegram?.WebApp;
 const teamNames = { red: "Красная", blue: "Синяя", yellow: "Жёлтая", green: "Зелёная" };
-const teamGroupNames = { red: "Красных", blue: "Синих", yellow: "Жёлтых", green: "Зелёных" };
 const teamEmojis = { red: "🔴", blue: "🔵", yellow: "🟡", green: "🟢" };
+const params = new URLSearchParams(window.location.search);
+const isRegistrationView = params.get("view") === "register";
 const form = document.querySelector("#registration-form");
-const loginPanel = document.querySelector("#telegram-login-panel");
-const loginButton = document.querySelector("#telegram-login-button");
 const fullNameInput = document.querySelector("#full-name");
+const spinButton = document.querySelector("#spin-button");
 const message = document.querySelector("#registration-message");
 const result = document.querySelector("#registration-result");
 const wheel = document.querySelector("#wheel");
 const wheelWrap = document.querySelector("#team-wheel");
-const wheelStatus = document.querySelector("#wheel-status");
-const registrationState = document.querySelector("#registration-state");
 let registrationComplete = false;
-let authNonce = null;
-let idToken = null;
-let wheelAnimation = null;
+
+if (telegram) {
+  telegram.ready();
+  telegram.expand();
+}
 
 function showMessage(text) {
   message.textContent = text;
 }
 
-function clientIdIsConfigured() {
-  return /^\d+$/.test(String(config.telegramClientId || ""));
-}
-
-async function prepareLogin() {
-  if (!clientIdIsConfigured()) {
-    showMessage("Вход Telegram ещё настраивается. Попробуйте позже.");
-    return;
-  }
-  const response = await fetch(`${apiBaseUrl}/api/auth/nonce`, { method: "POST" });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error || "Не удалось подготовить безопасный вход.");
-  authNonce = data.nonce;
-  loginButton.querySelector("span:first-child").textContent = "Подтвердить участие через Telegram";
-  loginButton.disabled = false;
+function setRegistrationMode() {
+  if (!isRegistrationView) return;
+  document.querySelector("#registration-title").textContent = "Выбери свою команду";
+  document.querySelector("#register").scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
 function updateStatus(status) {
-  document.querySelector("#capacity-count").textContent = `${status.registered} из ${status.capacity}`;
+  document.querySelector("#capacity-count").textContent = `${status.registered} / ${status.capacity}`;
   document.querySelector("#capacity-bar").style.width = `${status.capacity ? status.registered / status.capacity * 100 : 0}%`;
-  const canRegister = status.isOpen && status.remaining > 0;
-  document.querySelector("#capacity-note").textContent = canRegister
-    ? `Свободно ${status.remaining} ${plural(status.remaining, ["место", "места", "мест"])}`
-    : status.isOpen ? "Свободных мест больше нет" : "Регистрация сейчас закрыта";
-  registrationState.textContent = canRegister
-    ? "Регистрация открыта"
-    : status.isOpen ? "Мест не осталось" : "Регистрация закрыта";
-  registrationState.classList.toggle("is-open", canRegister);
+  document.querySelector("#capacity-note").textContent = status.isOpen
+    ? `Осталось ${status.remaining} ${plural(status.remaining, ["место", "места", "мест"])}`
+    : "Регистрация сейчас закрыта";
   document.querySelectorAll(".team-card").forEach((card) => {
     const id = ["red", "blue", "yellow", "green"].find((name) => card.classList.contains(`team-${name}`));
     const team = status.teams.find((item) => item.id === id);
-    if (team) card.querySelector(".team-count").textContent = `${team.count} из ${team.capacity}`;
+    if (team) card.querySelector(".team-count").textContent = `${team.count}/${team.capacity}`;
   });
 
-  if (!registrationComplete) {
-    form.hidden = !canRegister;
-    wheelWrap.hidden = !canRegister;
-    loginPanel.hidden = !canRegister;
-    showMessage(canRegister ? "" : status.isOpen
-      ? "Все места уже заняты. Следите за новостями организатора."
-      : "Регистрация пока закрыта. Следите за новостями организатора.");
+  if (!registrationComplete && isRegistrationView && telegram?.initData && status.isOpen && status.remaining > 0) {
+    form.hidden = false;
+  } else if (!registrationComplete && isRegistrationView) {
+    form.hidden = true;
+    if (!telegram?.initData) {
+      showMessage("Откройте регистрацию через кнопку в Telegram-боте, чтобы подтвердить аккаунт.");
+    } else if (!status.isOpen) {
+      showMessage("Регистрация пока закрыта. Следите за сообщениями организатора.");
+    } else {
+      showMessage("Свободных мест больше нет.");
+    }
   }
 }
 
@@ -79,22 +68,18 @@ async function loadStatus() {
   if (!apiBaseUrl || apiBaseUrl.includes("YOUR_BACKEND_HOST")) {
     document.querySelector("#capacity-count").textContent = "Скоро";
     document.querySelector("#capacity-note").textContent = "Регистрация скоро откроется";
-    registrationState.textContent = "Скоро";
-    showMessage("Сервис регистрации ещё настраивается.");
+    if (isRegistrationView) showMessage("Сервис регистрации ещё настраивается.");
     return;
   }
 
   try {
     const response = await fetch(`${apiBaseUrl}/api/status`);
     if (!response.ok) throw new Error("Не удалось загрузить статус регистрации.");
-    const status = await response.json();
-    updateStatus(status);
-    if (status.isOpen && status.remaining > 0) await prepareLogin();
-  } catch (error) {
+    updateStatus(await response.json());
+  } catch {
     document.querySelector("#capacity-count").textContent = "Недоступно";
     document.querySelector("#capacity-note").textContent = "Не удалось связаться с сервером";
-    registrationState.textContent = "Статус недоступен";
-    showMessage(error.message || "Сервис временно недоступен. Попробуйте позже.");
+    if (isRegistrationView) showMessage("Сервис временно недоступен. Попробуйте позже.");
   }
 }
 
@@ -105,172 +90,102 @@ function showTeamResult(team, notificationDelivered) {
   const card = document.createElement("div");
   card.className = "result-card";
   card.style.borderColor = `${team.color}88`;
-  wheelWrap.hidden = false;
   const emoji = document.createElement("div");
   emoji.className = "result-color";
   emoji.textContent = team.emoji || teamEmojis[team.id];
   const title = document.createElement("h3");
-  title.textContent = `Ты в команде «${teamGroupNames[team.id] || team.name || teamNames[team.id]}»!`;
+  title.textContent = `Ты в команде «${team.name || teamNames[team.id]}»!`;
   const subtitle = document.createElement("p");
   subtitle.textContent = notificationDelivered
     ? "Запись сохранена. Удачи на квизе!"
     : "Запись сохранена, но организатор не получил уведомление.";
-  card.append(wheelWrap, emoji, title, subtitle);
+  card.append(emoji, title, subtitle);
   result.append(card);
 }
 
-function currentWheelAngle() {
-  const transform = getComputedStyle(wheel).transform;
-  if (transform === "none") return 0;
-  if (typeof DOMMatrixReadOnly === "undefined") {
-    const values = transform.match(/^matrix\(([^)]+)\)$/)?.[1].split(",").map(Number);
-    if (!values || values.length < 2) return 0;
-    return (Math.atan2(values[1], values[0]) * 180 / Math.PI + 360) % 360;
-  }
-  const matrix = new DOMMatrixReadOnly(transform);
-  return (Math.atan2(matrix.b, matrix.a) * 180 / Math.PI + 360) % 360;
-}
-
-function startWheelSpin() {
-  wheelWrap.hidden = false;
-  wheel.classList.add("is-spinning");
-  wheelStatus.textContent = "Подтверждаем участие и подбираем команду…";
-  if (typeof wheel.animate !== "function") return;
-  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  wheelAnimation = wheel.animate(
-    [{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }],
-    { duration: reducedMotion ? 1100 : 700, iterations: Infinity, easing: "linear" }
-  );
-}
-
-async function stopWheelOnTeam(teamId) {
+function spinWheel(teamId) {
   const teamCenters = { red: 45, blue: 135, yellow: 225, green: 315 };
-  const targetAngle = 360 - teamCenters[teamId];
-  if (typeof wheel.animate !== "function") {
-    wheel.style.transform = `rotate(${targetAngle}deg)`;
-    wheel.classList.remove("is-spinning");
-    wheelStatus.textContent = `Выпала команда «${teamGroupNames[teamId] || teamNames[teamId]}»`;
+  const target = 5 * 360 + (360 - teamCenters[teamId]);
+  wheel.style.setProperty("--wheel-stop", `${target}deg`);
+  wheelWrap.hidden = false;
+  wheel.classList.remove("is-spinning");
+  void wheel.offsetWidth;
+  wheel.classList.add("is-spinning");
+  return new Promise((resolve) => window.setTimeout(resolve, 2450));
+}
+
+form.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!telegram?.initData) {
+    showMessage("Откройте приложение через Telegram-бота, чтобы зарегистрироваться.");
     return;
   }
-  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const currentAngle = currentWheelAngle();
-  wheelAnimation?.cancel();
-  wheel.style.transform = `rotate(${currentAngle}deg)`;
-  const adjustment = (targetAngle - currentAngle + 360) % 360;
-  const turns = reducedMotion ? 2 : 5;
-  const stopAngle = currentAngle + turns * 360 + adjustment;
-  const animation = wheel.animate(
-    [{ transform: `rotate(${currentAngle}deg)` }, { transform: `rotate(${stopAngle}deg)` }],
-    { duration: reducedMotion ? 1700 : 3200, easing: "cubic-bezier(.12, .72, .12, 1)", fill: "forwards" }
-  );
-  wheelAnimation = animation;
-  await animation.finished;
-  wheel.style.transform = `rotate(${stopAngle}deg)`;
-  animation.cancel();
-  wheelAnimation = null;
-  wheel.classList.remove("is-spinning");
-  wheelStatus.textContent = `Выпала команда «${teamGroupNames[teamId] || teamNames[teamId]}»`;
-}
 
-async function registerParticipant() {
   const fullName = fullNameInput.value.trim();
+  if (fullName.length < 2 || fullName.length > 80) {
+    showMessage("Введите имя или ФИО (от 2 до 80 символов).");
+    fullNameInput.focus();
+    return;
+  }
+
   message.textContent = "";
-  loginButton.disabled = true;
-  loginButton.querySelector("span:first-child").textContent = "Записываем…";
-  startWheelSpin();
+  spinButton.disabled = true;
+  const buttonLabel = spinButton.querySelector("span:first-child");
+  buttonLabel.textContent = "Подтверждаем участие…";
 
   try {
     const response = await fetch(`${apiBaseUrl}/api/register`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ fullName, idToken, nonce: authNonce })
+      headers: {
+        "Content-Type": "application/json",
+        "X-Telegram-Init-Data": telegram.initData
+      },
+      body: JSON.stringify({ fullName })
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Не удалось завершить регистрацию.");
-    await stopWheelOnTeam(data.team.id);
+    buttonLabel.textContent = "Колесо крутится…";
+    spinButton.classList.add("spinning");
+    await spinWheel(data.team.id);
     showTeamResult(data.team, data.notificationDelivered);
     updateStatus(data.status);
   } catch (error) {
-    wheelAnimation?.cancel();
-    wheelAnimation = null;
-    wheel.style.transform = "rotate(0deg)";
-    wheel.classList.remove("is-spinning");
-    wheelStatus.textContent = "Команда пока не выбрана. Попробуй подтвердить участие ещё раз.";
     showMessage(error.message);
-    if (error.message.includes("Войдите ещё раз") || error.message.includes("истекла")) {
-      idToken = null;
-      authNonce = null;
-      loginButton.disabled = true;
-      prepareLogin().catch((nonceError) => showMessage(nonceError.message));
-    }
   } finally {
-    if (!registrationComplete) {
-      loginButton.disabled = !authNonce;
-      loginButton.querySelector("span:first-child").textContent = "Подтвердить участие через Telegram";
-    }
+    spinButton.disabled = false;
+    spinButton.classList.remove("spinning");
+    buttonLabel.textContent = "Поймать команду";
+    spinButton.querySelector("span:last-child").textContent = "✦";
   }
-}
-
-form.addEventListener("submit", (event) => {
-  event.preventDefault();
-  const fullName = fullNameInput.value.trim();
-  if (fullName.length < 2 || fullName.length > 80) {
-    showMessage("Введи имя или ФИО (от 2 до 80 символов).");
-    fullNameInput.focus();
-    return;
-  }
-  if (!authNonce || !clientIdIsConfigured() || !window.Telegram?.Login?.auth) {
-    showMessage("Подтверждение через Telegram временно недоступно.");
-    return;
-  }
-
-  loginButton.disabled = true;
-  loginButton.querySelector("span:first-child").textContent = "Ожидаем подтверждение…";
-  window.Telegram.Login.auth(
-    { client_id: Number(config.telegramClientId), scope: ["profile", "phone"], nonce: authNonce, lang: "ru" },
-    async (result) => {
-      if (!result?.id_token) {
-        loginButton.disabled = false;
-        loginButton.querySelector("span:first-child").textContent = "Подтвердить участие через Telegram";
-        showMessage(result?.error ? "Подтверждение отменено. Попробуй ещё раз." : "Telegram не подтвердил участие.");
-        return;
-      }
-      if (result.user?.phone_number_verified !== true || typeof result.user.phone_number !== "string") {
-        authNonce = null;
-        loginButton.disabled = true;
-        loginButton.querySelector("span:first-child").textContent = "Подтвердить участие через Telegram";
-        showMessage("Для участия подтверди передачу номера телефона в Telegram.");
-        prepareLogin().catch((error) => showMessage(error.message));
-        return;
-      }
-      idToken = result.id_token;
-      await registerParticipant();
-    }
-  );
 });
 
 document.querySelector("#register-link").addEventListener("click", (event) => {
-  event.preventDefault();
-  document.querySelector("#register").scrollIntoView({ behavior: "smooth", block: "center" });
+  if (!config.botUsername || config.botUsername.includes("YOUR_BOT_USERNAME")) {
+    event.preventDefault();
+    showMessage("Бот скоро появится. Возвращайтесь немного позже!");
+    document.querySelector("#register").scrollIntoView({ behavior: "smooth" });
+    return;
+  }
+  event.currentTarget.href = `https://t.me/${encodeURIComponent(config.botUsername)}?start=register`;
+  event.currentTarget.target = "_blank";
+  event.currentTarget.rel = "noopener noreferrer";
 });
 
 function addSnowflakes() {
   const container = document.querySelector(".snow");
-  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const count = reducedMotion ? 28 : 52;
-  for (let index = 0; index < count; index += 1) {
+  for (let index = 0; index < 36; index += 1) {
     const flake = document.createElement("span");
     flake.className = "snowflake";
-    flake.textContent = Math.random() > 0.22 ? "❄" : "✦";
+    flake.textContent = Math.random() > 0.6 ? "✦" : "·";
     flake.style.left = `${Math.random() * 100}%`;
-    flake.style.opacity = `${0.35 + Math.random() * 0.5}`;
-    flake.style.fontSize = `${10 + Math.random() * 11}px`;
-    const duration = reducedMotion ? 18 + Math.random() * 12 : 7 + Math.random() * 9;
-    flake.style.animationDuration = `${duration}s`;
-    flake.style.animationDelay = `${Math.random() * -duration}s`;
+    flake.style.opacity = `${0.2 + Math.random() * 0.6}`;
+    flake.style.fontSize = `${7 + Math.random() * 11}px`;
+    flake.style.animationDuration = `${9 + Math.random() * 15}s`;
+    flake.style.animationDelay = `${Math.random() * -20}s`;
     container.append(flake);
   }
 }
 
 addSnowflakes();
+setRegistrationMode();
 loadStatus();

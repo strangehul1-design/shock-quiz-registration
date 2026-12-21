@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
-    <script src="https://oauth.telegram.org/js/telegram-login.js"></script>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
   </head>
   <body class="admin-page">
     <div class="snow" aria-hidden="true"></div>
@@ -22,12 +22,6 @@
         <p class="section-label">Только для администраторов</p>
         <h1>Панель <span>управления</span></h1>
         <p class="hero-text" id="admin-message" aria-live="polite">Проверяем доступ…</p>
-        <div class="admin-login" id="admin-login" hidden>
-          <p>Войдите через Telegram-аккаунт, добавленный в список администраторов.</p>
-          <button class="button button-primary" id="admin-login-button" type="button" disabled>
-            Войти через Telegram
-          </button>
-        </div>
         <section id="admin-content" hidden>
           <div class="registration-card">
             <div class="registration-intro">
@@ -35,13 +29,11 @@
               <span class="snowflake-icon" aria-hidden="true">❄</span>
             </div>
             <div class="registration-content">
-              <div class="admin-team-stats" id="admin-team-stats" aria-label="Занято мест в командах"></div>
               <div class="admin-controls">
-                <label for="capacity-input">Мест в каждой команде
-                  <input id="capacity-input" type="number" min="1" step="1" value="8">
+                <label for="capacity-input">Всего участников (кратно 4)
+                  <input id="capacity-input" type="number" min="4" step="4" value="32">
                 </label>
-                <button class="button button-secondary" id="save-capacity" type="button">Сохранить квоты</button>
-                <span class="admin-capacity-note" id="capacity-note">Общий лимит: 32 участника</span>
+                <button class="button button-secondary" id="save-capacity" type="button">Сохранить лимит</button>
               </div>
               <div class="admin-controls">
                 <button class="button button-primary" id="toggle-registration" type="button">Открыть регистрацию</button>
@@ -55,16 +47,7 @@
           </div>
           <div class="admin-table-wrap">
             <table class="admin-table">
-              <thead>
-                <tr>
-                  <th>Имя / ФИО</th>
-                  <th>Telegram username</th>
-                  <th>Телефон</th>
-                  <th>Команда</th>
-                  <th>Дата регистрации</th>
-                  <th>Действия</th>
-                </tr>
-              </thead>
+              <thead><tr><th>Имя / ФИО</th><th>Telegram</th><th>Команда</th><th>Дата регистрации</th></tr></thead>
               <tbody id="registrations-body"></tbody>
             </table>
             <div class="admin-empty" id="empty-list" hidden>Пока никто не зарегистрировался.</div>

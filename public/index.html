@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
-    <script src="https://oauth.telegram.org/js/telegram-login.js"></script>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
   </head>
   <body>
     <div class="snow" aria-hidden="true"></div>
@@ -23,13 +23,13 @@
       <main>
         <section class="hero">
           <div class="hero-copy">
-            <p class="eyebrow"><span class="eyebrow-dot"></span> 32 места · 4 команды по 8 человек</p>
-            <h1>Запишись на квиз.<br><span>Узнай команду.</span></h1>
-            <p class="hero-text">Сначала укажи имя на сайте, затем подтверди участие через Telegram и получи случайную команду. Мы следим, чтобы места распределялись поровну.</p>
+            <p class="eyebrow"><span class="eyebrow-dot"></span> Команды ждут своих игроков</p>
+            <h1>Поймай свой<br><span>новогодний ШОК</span></h1>
+            <p class="hero-text">Собирай команду, заряжайся праздничным настроением и приходи на квиз, который встряхнёт этот год!</p>
             <a class="button button-primary" id="register-link" href="#register">
-              <span>Начать регистрацию</span><span class="button-arrow" aria-hidden="true">↗</span>
+              <span>Зарегистрироваться</span><span class="button-arrow" aria-hidden="true">↗</span>
             </a>
-            <p class="secure-note"><span aria-hidden="true">✦</span> Сначала имя на сайте — затем подтверждение участия в Telegram</p>
+            <p class="secure-note"><span aria-hidden="true">✦</span> Регистрация проходит через Telegram</p>
           </div>
           <div class="hero-art" aria-label="Новогодний подарок">
             <span class="orbit orbit-one"></span><span class="orbit orbit-two"></span>
@@ -38,50 +38,42 @@
               <div class="gift-lid"></div><div class="gift-box"><span class="gift-ribbon"></span></div>
               <div class="gift-bow"><i></i><i></i><b></b></div>
             </div>
-            <span class="art-caption">4 команды · 32 места</span>
+            <span class="art-caption">a little holiday magic</span>
           </div>
         </section>
 
         <section class="registration-card" id="register" aria-labelledby="registration-title">
           <div class="registration-intro">
             <div>
-              <p class="section-label">Регистрация на квиз</p>
-              <h2 id="registration-title">Проверь места и запишись</h2>
+              <p class="section-label">Твой следующий шаг</p>
+              <h2 id="registration-title">Займи своё место</h2>
             </div>
             <span class="snowflake-icon" aria-hidden="true">❄</span>
           </div>
           <div class="registration-content">
-            <div class="registration-status" id="registration-state" role="status">Проверяем статус…</div>
             <div class="capacity">
-              <div class="capacity-top"><span>Занято мест</span><span id="capacity-count">Загружаем…</span></div>
+              <div class="capacity-top"><span>Участники</span><span id="capacity-count">Загружаем…</span></div>
               <div class="capacity-track"><span id="capacity-bar"></span></div>
               <p id="capacity-note">Проверяем свободные места</p>
             </div>
             <form id="registration-form" class="registration-form" hidden>
-              <div class="team-wheel" id="team-wheel" hidden>
+              <div class="team-wheel" id="team-wheel" hidden aria-label="Колесо выбирает команду">
                 <span class="wheel-pointer" aria-hidden="true"></span>
-                <div class="wheel" id="wheel" role="img" aria-label="Колесо случайного выбора из четырёх команд">
-                  <span class="wheel-label wheel-red"><i aria-hidden="true">🔴</i><b>Красные</b></span>
-                  <span class="wheel-label wheel-blue"><i aria-hidden="true">🔵</i><b>Синие</b></span>
-                  <span class="wheel-label wheel-yellow"><i aria-hidden="true">🟡</i><b>Жёлтые</b></span>
-                  <span class="wheel-label wheel-green"><i aria-hidden="true">🟢</i><b>Зелёные</b></span>
-                  <span class="wheel-center" aria-hidden="true">ШОК</span>
+                <div class="wheel" id="wheel" aria-hidden="true">
+                  <span class="wheel-label wheel-red">🔴</span>
+                  <span class="wheel-label wheel-blue">🔵</span>
+                  <span class="wheel-label wheel-yellow">🟡</span>
+                  <span class="wheel-label wheel-green">🟢</span>
                 </div>
-                <p class="wheel-status" id="wheel-status" aria-live="polite">Укажи имя — и колесо покажет твою команду.</p>
               </div>
-              <div class="registration-fields">
-                <p class="step-label">Шаг 1 · имя</p>
-                <label for="full-name">Как тебя записать?</label>
+              <label for="full-name">Как к тебе обращаться?</label>
+              <div class="input-row">
                 <input id="full-name" name="fullName" autocomplete="name" maxlength="80" placeholder="Имя или ФИО" required>
-                <div class="telegram-login" id="telegram-login-panel">
-                  <p>Проверь имя и подтверди участие через Telegram. После подтверждения регистрация завершится здесь, на сайте.</p>
-                  <button class="button button-primary spin-button" id="telegram-login-button" type="submit" disabled>
-                    <span>Подтвердить участие через Telegram</span><span aria-hidden="true">↗</span>
-                  </button>
-                  <p class="privacy-note">Организатор увидит имя, Telegram-профиль и подтверждённый номер телефона.</p>
-                </div>
-                <p class="form-hint">После подтверждения колесо выберет случайную команду со свободным местом.</p>
+                <button class="button button-primary spin-button" id="spin-button" type="submit">
+                  <span>Поймать команду</span><span aria-hidden="true">✦</span>
+                </button>
               </div>
+              <p class="form-hint">После подтверждения через Telegram нажми «Поймать команду» — колесо покажет результат. Места распределяются поровну.</p>
             </form>
             <div class="result" id="registration-result" aria-live="polite"></div>
             <p class="registration-message" id="registration-message" aria-live="polite"></p>
@@ -90,8 +82,8 @@
 
         <section class="teams-section" id="teams">
           <div class="section-heading">
-            <div><p class="section-label">Четыре команды · по 8 мест</p><h2>Посмотри, где ещё есть места</h2></div>
-            <p>Состав команд балансируется автоматически. Колесо показывает результат после записи.</p>
+            <div><p class="section-label">Четыре цвета. Одна большая игра.</p><h2>Какая команда ждёт тебя?</h2></div>
+            <p>Колесо решит — просто нажми кнопку регистрации.</p>
           </div>
           <div class="team-grid" id="team-grid">
             <article class="team-card team-red"><span class="team-orb"></span><div><h3>Красные</h3><p>Огонь и характер</p></div><b class="team-count">—</b></article>
@@ -104,9 +96,10 @@
         <section class="how-section">
           <p class="section-label">Всё просто</p>
           <div class="how-steps">
-            <article><span>01</span><h3>Укажи имя</h3><p>Заполни форму прямо на сайте — регистрация проходит здесь.</p></article>
-            <article><span>02</span><h3>Подтверди участие</h3><p>Подтверди аккаунт и разреши передать номер — организатор увидит данные для связи.</p></article>
-            <article><span>03</span><h3>Узнай команду</h3><p>Колесо покажет случайную команду со свободным местом.</p></article>
+            <article><span>01</span><h3>Открой бота</h3><p>Нажми «Зарегистрироваться» и перейди в Telegram.</p></article>
+            <article><span>02</span><h3>Заполни имя</h3><p>Укажи имя для списка участников.</p></article>
+            <article><span>03</span><h3>Поймай команду</h3><p>После подтверждения через Telegram нажми кнопку — колесо покажет твою команду.</p></article>
+            <article><span>04</span><h3>Участие платное</h3><p>Стоимость участия — 150 ₽.</p></article>
           </div>
         </section>
       </main>
