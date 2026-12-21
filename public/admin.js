@@ -61,18 +61,22 @@ function renderRegistrations(registrations) {
 
     const actionsCell = document.createElement("td");
     actionsCell.className = "admin-registration-actions";
+    const reasonInput = document.createElement("input");
+    reasonInput.className = "admin-notification-reason";
+    reasonInput.type = "text";
+    reasonInput.maxLength = 500;
+    reasonInput.placeholder = "Причина смены команды / удаления";
+    reasonInput.setAttribute("aria-label", `Причина уведомления для ${registration.fullName}`);
+
     const saveButton = document.createElement("button");
     saveButton.className = "button button-secondary";
     saveButton.type = "button";
     saveButton.textContent = "Сохранить";
     saveButton.addEventListener("click", async () => {
       const teamChanged = teamSelect.value !== registration.team;
-      const reason = teamChanged
-        ? window.prompt(`Укажите причину смены команды для участника «${registration.fullName}».`)
-        : "";
-      if (teamChanged && (!reason || !reason.trim())) {
-        teamSelect.value = registration.team;
-        if (reason !== null) adminMessage.textContent = "Для смены команды укажите причину.";
+      const reason = reasonInput.value.trim();
+      if (teamChanged && !reason) {
+        adminMessage.textContent = "Для смены команды укажите причину в поле уведомления.";
         return;
       }
 
@@ -85,7 +89,7 @@ function renderRegistrations(registrations) {
             username: registration.username || "",
             team: teamSelect.value,
             phoneNumber: registration.phoneNumber || "",
-            reason: reason.trim()
+            reason
           })
         });
         if (await refresh()) {
@@ -107,17 +111,17 @@ function renderRegistrations(registrations) {
     deleteButton.type = "button";
     deleteButton.textContent = "Удалить";
     deleteButton.addEventListener("click", async () => {
-      const reason = window.prompt(`Укажите причину удаления участника «${registration.fullName}».`);
-      if (!reason || !reason.trim()) {
-        if (reason !== null) adminMessage.textContent = "Для удаления укажите причину.";
+      const reason = reasonInput.value.trim();
+      if (!reason) {
+        adminMessage.textContent = "Для удаления укажите причину в поле уведомления.";
         return;
       }
-      if (!window.confirm(`Удалить участника «${registration.fullName}» и уведомить его в Telegram?`)) return;
+      if (!window.confirm(`Удалить участника «${registration.fullName}» и уведомить его в Telegram?\nПричина: ${reason}`)) return;
       deleteButton.disabled = true;
       try {
         const result = await api(`/api/admin/registrations/${encodeURIComponent(registration.telegramId)}`, {
           method: "DELETE",
-          body: JSON.stringify({ reason: reason.trim() })
+          body: JSON.stringify({ reason })
         });
         if (await refresh()) {
           adminMessage.textContent = result.notificationDelivered
@@ -130,7 +134,7 @@ function renderRegistrations(registrations) {
         deleteButton.disabled = false;
       }
     });
-    actionsCell.append(saveButton, deleteButton);
+    actionsCell.append(reasonInput, saveButton, deleteButton);
 
     row.append(nameCell, telegramCell, teamCell, dateCell, actionsCell);
     body.append(row);
