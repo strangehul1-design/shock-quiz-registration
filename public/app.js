@@ -14,6 +14,14 @@ const wheel = document.querySelector("#wheel");
 const wheelWrap = document.querySelector("#team-wheel");
 let registrationComplete = false;
 
+window.addEventListener("pageshow", () => {
+  const root = document.documentElement;
+  const previousScrollBehavior = root.style.scrollBehavior;
+  root.style.scrollBehavior = "auto";
+  window.scrollTo(0, 0);
+  root.style.scrollBehavior = previousScrollBehavior;
+}, { once: true });
+
 if (telegram) {
   telegram.ready();
   telegram.expand();
