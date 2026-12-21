@@ -8,6 +8,7 @@ const isRegistrationView = params.get("view") === "register";
 const form = document.querySelector("#registration-form");
 const fullNameInput = document.querySelector("#full-name");
 const ageInput = document.querySelector("#age");
+const ageGuidance = document.querySelector("#age-guidance");
 const spinButton = document.querySelector("#spin-button");
 const message = document.querySelector("#registration-message");
 const result = document.querySelector("#registration-result");
@@ -31,6 +32,15 @@ if (telegram) {
 function showMessage(text) {
   message.textContent = text;
 }
+
+function updateAgeGuidance() {
+  const age = ageInput.valueAsNumber;
+  const ageIsValid = Number.isInteger(age) && age >= 14 && age <= 17;
+  ageGuidance.hidden = !Number.isFinite(age) || ageIsValid;
+  message.textContent = "";
+}
+
+ageInput.addEventListener("input", updateAgeGuidance);
 
 function setRegistrationMode() {
   if (!isRegistrationView) return;
@@ -161,8 +171,13 @@ form.addEventListener("submit", async (event) => {
     const data = await response.json();
     if (!response.ok) {
       const errorMessage = data.error || "Не удалось завершить регистрацию.";
-      if (data.adminNotificationDelivered === false) {
-        throw new Error(`${errorMessage} Организаторам не удалось отправить уведомление. Свяжись с ними по ссылке на сайте.`);
+      if (typeof data.adminNotificationDelivered === "boolean") {
+        ageGuidance.textContent = errorMessage;
+        ageGuidance.hidden = false;
+        if (!data.adminNotificationDelivered) {
+          showMessage("Организаторам не удалось отправить уведомление. Свяжись с ними по ссылке на сайте.");
+        }
+        return;
       }
       throw new Error(errorMessage);
     }
