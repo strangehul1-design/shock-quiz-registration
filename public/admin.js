@@ -275,15 +275,18 @@ loginButton.addEventListener("click", () => {
 
 function addSnowflakes() {
   const container = document.querySelector(".snow");
-  for (let index = 0; index < 28; index += 1) {
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const count = reducedMotion ? 20 : 36;
+  for (let index = 0; index < count; index += 1) {
     const flake = document.createElement("span");
     flake.className = "snowflake";
-    flake.textContent = "✦";
+    flake.textContent = Math.random() > 0.22 ? "❄" : "✦";
     flake.style.left = `${Math.random() * 100}%`;
-    flake.style.opacity = `${0.2 + Math.random() * 0.5}`;
-    flake.style.fontSize = `${7 + Math.random() * 10}px`;
-    flake.style.animationDuration = `${10 + Math.random() * 15}s`;
-    flake.style.animationDelay = `${Math.random() * -20}s`;
+    flake.style.opacity = `${0.35 + Math.random() * 0.5}`;
+    flake.style.fontSize = `${10 + Math.random() * 11}px`;
+    const duration = reducedMotion ? 18 + Math.random() * 12 : 7 + Math.random() * 9;
+    flake.style.animationDuration = `${duration}s`;
+    flake.style.animationDelay = `${Math.random() * -duration}s`;
     container.append(flake);
   }
 }
