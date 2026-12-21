@@ -18,6 +18,7 @@
     "grammy": "^1.35.0"
   },
   "devDependencies": {
-    "php-parser": "^3.7.0"
+    "php-parser": "^3.7.0",
+    "wrangler": "^4.126.0"
   }
 }

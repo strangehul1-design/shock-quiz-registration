@@ -1,0 +1,26 @@
+name = "shock-quiz-api"
+main = "cloudflare/worker.js"
+compatibility_date = "2026-12-21"
+workers_dev = true
+
+[observability]
+enabled = true
+
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+
+[observability.traces]
+enabled = true
+head_sampling_rate = 0.01
+
+[vars]
+SITE_URL = "https://strangehul1-design.github.io/shock-quiz-registration/"
+SITE_ORIGIN = "https://strangehul1-design.github.io"
+TELEGRAM_CLIENT_ID = "9255883463"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "shock-quiz-registration"
+database_id = "c14e3569-c57b-461d-82cd-d539e1b501f6"
+migrations_dir = "cloudflare/migrations"

@@ -1,9 +1,11 @@
 node_modules/
+.wrangler/
 .env
 .env.*
 !.env.example
 shock-quiz-config.php
 regru-api/shock-quiz-config.php
+cloudflare/.dev.vars
 data/
 *.db
 *.db-shm
