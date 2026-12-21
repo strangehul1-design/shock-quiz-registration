@@ -10,6 +10,9 @@ const fullNameInput = document.querySelector("#full-name");
 const spinButton = document.querySelector("#spin-button");
 const message = document.querySelector("#registration-message");
 const result = document.querySelector("#registration-result");
+const wheel = document.querySelector("#wheel");
+const wheelWrap = document.querySelector("#team-wheel");
+let registrationComplete = false;
 
 if (telegram) {
   telegram.ready();
@@ -38,9 +41,9 @@ function updateStatus(status) {
     if (team) card.querySelector(".team-count").textContent = `${team.count}/${team.capacity}`;
   });
 
-  if (isRegistrationView && telegram?.initData && status.isOpen && status.remaining > 0) {
+  if (!registrationComplete && isRegistrationView && telegram?.initData && status.isOpen && status.remaining > 0) {
     form.hidden = false;
-  } else if (isRegistrationView) {
+  } else if (!registrationComplete && isRegistrationView) {
     form.hidden = true;
     if (!telegram?.initData) {
       showMessage("Откройте регистрацию через кнопку в Telegram-боте, чтобы подтвердить аккаунт.");
@@ -81,6 +84,7 @@ async function loadStatus() {
 }
 
 function showTeamResult(team, notificationDelivered) {
+  registrationComplete = true;
   form.hidden = true;
   result.innerHTML = "";
   const card = document.createElement("div");
@@ -97,6 +101,17 @@ function showTeamResult(team, notificationDelivered) {
     : "Запись сохранена, но организатор не получил уведомление.";
   card.append(emoji, title, subtitle);
   result.append(card);
+}
+
+function spinWheel(teamId) {
+  const teamCenters = { red: 45, blue: 135, yellow: 225, green: 315 };
+  const target = 5 * 360 + (360 - teamCenters[teamId]);
+  wheel.style.setProperty("--wheel-stop", `${target}deg`);
+  wheelWrap.hidden = false;
+  wheel.classList.remove("is-spinning");
+  void wheel.offsetWidth;
+  wheel.classList.add("is-spinning");
+  return new Promise((resolve) => window.setTimeout(resolve, 2450));
 }
 
 form.addEventListener("submit", async (event) => {
@@ -133,7 +148,7 @@ form.addEventListener("submit", async (event) => {
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Не удалось завершить регистрацию.");
-    await new Promise((resolve) => window.setTimeout(resolve, 1900));
+    await spinWheel(data.team.id);
     showTeamResult(data.team, data.notificationDelivered);
     updateStatus(data.status);
   } catch (error) {

@@ -42,7 +42,7 @@
 
 ## GitHub Pages
 
-Workflow `.github/workflows/pages.yml` публикует только папку `public/` при push в `main`. В настройках репозитория включите Pages с источником **GitHub Actions**. Не публикуйте `.env`, токен бота, базу данных или резервные копии.
+Workflow `.github/workflows/pages.yml` публикует только папку `public/` при push в `main`. Сайт уже опубликован: https://strangehul1-design.github.io/shock-quiz-registration/. В настройках репозитория используется источник **GitHub Actions**. Не публикуйте `.env`, токен бота, базу данных или резервные копии.
 
 GitHub Pages не запускает API и бота. Для полной работы нужны отдельный Node.js-хостинг с постоянным диском и HTTPS, настройки окружения выше и URL API в `public/config.js`.
 

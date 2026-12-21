@@ -88,6 +88,37 @@ h2 { margin: 0; font-size: 21px; letter-spacing: -.035em; }
 .spin-button.spinning span:first-child { animation: pulse .6s ease infinite alternate; }
 @keyframes pulse { to { opacity: .45; } }
 .form-hint { margin-top: 8px; }
+.team-wheel { position: relative; display: grid; place-items: center; margin: 0 auto 15px; }
+.team-wheel[hidden] { display: none; }
+.wheel {
+  width: 124px;
+  height: 124px;
+  position: relative;
+  border: 5px solid #e6f1ff;
+  border-radius: 50%;
+  background: conic-gradient(#ff5268 0 25%, #51a9ff 25% 50%, #ffd84d 50% 75%, #54d99a 75% 100%);
+  box-shadow: 0 7px 25px rgba(0, 0, 0, .28), 0 0 0 5px rgba(184, 213, 255, .13);
+}
+.wheel::after { content: ""; position: absolute; inset: 50%; width: 12px; height: 12px; border: 3px solid #eff6ff; border-radius: 50%; background: #193763; transform: translate(-50%, -50%); }
+.wheel-pointer {
+  position: absolute;
+  z-index: 1;
+  top: -8px;
+  left: calc(50% - 9px);
+  width: 0;
+  height: 0;
+  border-right: 9px solid transparent;
+  border-left: 9px solid transparent;
+  border-top: 20px solid #eff6ff;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .4));
+}
+.wheel-label { position: absolute; font-size: 15px; }
+.wheel-red { top: 13px; left: 67px; }
+.wheel-blue { right: 12px; top: 67px; }
+.wheel-yellow { bottom: 12px; left: 67px; }
+.wheel-green { top: 67px; left: 12px; }
+.wheel.is-spinning { animation: wheel-spin 2.4s cubic-bezier(.12, .72, .12, 1) both; }
+@keyframes wheel-spin { to { transform: rotate(var(--wheel-stop)); } }
 .registration-message { grid-column: 1 / -1; min-height: 0; margin: 0; color: #ffd1d8; font-size: 11px; }
 .registration-message:empty { display: none; }
 .result { grid-column: 1 / -1; min-height: 0; text-align: center; }
