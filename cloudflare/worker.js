@@ -6,7 +6,7 @@ const teams = [
   { id: "yellow", name: "Жёлтая", color: "#ffd84d", emoji: "🟡" },
   { id: "green", name: "Зелёная", color: "#54d99a", emoji: "🟢" }
 ];
-const miniAppVersion = "contact-20261221";
+const miniAppVersion = "wheel-admin-snow-20261221";
 
 function response(data, status, headers) {
   return new Response(JSON.stringify(data), {

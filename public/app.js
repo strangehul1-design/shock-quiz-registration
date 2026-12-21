@@ -111,7 +111,8 @@ function spinWheel(teamId) {
   wheel.classList.remove("is-spinning");
   void wheel.offsetWidth;
   wheel.classList.add("is-spinning");
-  return new Promise((resolve) => window.setTimeout(resolve, 2450));
+  const duration = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 1400 : 2450;
+  return new Promise((resolve) => window.setTimeout(resolve, duration));
 }
 
 form.addEventListener("submit", async (event) => {
@@ -178,9 +179,9 @@ function addSnowflakes() {
     flake.className = "snowflake";
     flake.textContent = Math.random() > 0.3 ? "❄" : "✦";
     flake.style.left = `${Math.random() * 100}%`;
-    flake.style.opacity = `${0.2 + Math.random() * 0.6}`;
-    flake.style.fontSize = `${7 + Math.random() * 11}px`;
-    flake.style.animationDuration = `${9 + Math.random() * 15}s`;
+    flake.style.opacity = `${0.4 + Math.random() * 0.45}`;
+    flake.style.fontSize = `${9 + Math.random() * 9}px`;
+    flake.style.animationDuration = `${8 + Math.random() * 10}s`;
     flake.style.animationDelay = `${Math.random() * -20}s`;
     container.append(flake);
   }

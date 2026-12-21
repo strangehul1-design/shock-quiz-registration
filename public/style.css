@@ -164,6 +164,9 @@ h2 { margin: 0; font-size: 21px; letter-spacing: -.035em; }
 .admin-table th { color: #9db6da; font-weight: 700; }
 .admin-table td { color: #d9e7fa; }
 .admin-table tr:last-child td { border-bottom: 0; }
+.admin-registration-input, .admin-registration-team { width: 100%; min-width: 115px; height: 38px; padding: 0 9px; color: var(--ice); border: 1px solid var(--line); border-radius: 8px; background: #0b2454; }
+.admin-registration-actions { display: flex; gap: 7px; }
+.admin-registration-actions .button { min-height: 36px; gap: 0; padding: 0 9px; font-size: 10px; }
 .admin-empty { padding: 25px; color: #9db6da; text-align: center; font-size: 11px; }
 
 @media (max-width: 760px) {
@@ -204,5 +207,6 @@ h2 { margin: 0; font-size: 21px; letter-spacing: -.035em; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
-  .snowflake { animation-duration: 30s !important; animation-iteration-count: infinite !important; }
+  .snowflake { animation-duration: 14s !important; animation-iteration-count: infinite !important; }
+  .wheel.is-spinning { animation-duration: 1.4s !important; animation-iteration-count: 1 !important; }
 }

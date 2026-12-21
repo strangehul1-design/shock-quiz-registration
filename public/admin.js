@@ -31,17 +31,81 @@ function renderRegistrations(registrations) {
   document.querySelector("#empty-list").hidden = registrations.length > 0;
   for (const registration of registrations) {
     const row = document.createElement("tr");
-    const values = [
-      registration.fullName,
-      registration.username ? `@${registration.username}` : "нет username",
-      teamNames[registration.team],
-      new Date(registration.createdAt).toLocaleString("ru-RU")
-    ];
-    for (const value of values) {
-      const cell = document.createElement("td");
-      cell.textContent = value || "—";
-      row.append(cell);
+    const nameCell = document.createElement("td");
+    const nameInput = document.createElement("input");
+    nameInput.className = "admin-registration-input";
+    nameInput.type = "text";
+    nameInput.maxLength = 80;
+    nameInput.value = registration.fullName;
+    nameInput.setAttribute("aria-label", `Имя участника ${registration.fullName}`);
+    nameCell.append(nameInput);
+
+    const telegramCell = document.createElement("td");
+    telegramCell.textContent = registration.username ? `@${registration.username}` : "нет username";
+
+    const teamCell = document.createElement("td");
+    const teamSelect = document.createElement("select");
+    teamSelect.className = "admin-registration-team";
+    teamSelect.setAttribute("aria-label", `Команда участника ${registration.fullName}`);
+    for (const [id, label] of Object.entries(teamNames)) {
+      const option = document.createElement("option");
+      option.value = id;
+      option.textContent = label;
+      option.selected = id === registration.team;
+      teamSelect.append(option);
     }
+    teamCell.append(teamSelect);
+
+    const dateCell = document.createElement("td");
+    dateCell.textContent = new Date(registration.createdAt).toLocaleString("ru-RU");
+
+    const actionsCell = document.createElement("td");
+    actionsCell.className = "admin-registration-actions";
+    const saveButton = document.createElement("button");
+    saveButton.className = "button button-secondary";
+    saveButton.type = "button";
+    saveButton.textContent = "Сохранить";
+    saveButton.addEventListener("click", async () => {
+      saveButton.disabled = true;
+      try {
+        await api(`/api/admin/registrations/${encodeURIComponent(registration.telegramId)}`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            fullName: nameInput.value,
+            username: registration.username || "",
+            team: teamSelect.value,
+            phoneNumber: registration.phoneNumber || ""
+          })
+        });
+        if (await refresh()) adminMessage.textContent = "Данные участника обновлены.";
+      } catch (error) {
+        adminMessage.textContent = error.message;
+      } finally {
+        saveButton.disabled = false;
+      }
+    });
+
+    const deleteButton = document.createElement("button");
+    deleteButton.className = "button button-secondary button-danger";
+    deleteButton.type = "button";
+    deleteButton.textContent = "Удалить";
+    deleteButton.addEventListener("click", async () => {
+      if (!window.confirm(`Удалить участника «${registration.fullName}»?`)) return;
+      deleteButton.disabled = true;
+      try {
+        await api(`/api/admin/registrations/${encodeURIComponent(registration.telegramId)}`, {
+          method: "DELETE"
+        });
+        if (await refresh()) adminMessage.textContent = "Участник удалён, свободное место обновлено.";
+      } catch (error) {
+        adminMessage.textContent = error.message;
+      } finally {
+        deleteButton.disabled = false;
+      }
+    });
+    actionsCell.append(saveButton, deleteButton);
+
+    row.append(nameCell, telegramCell, teamCell, dateCell, actionsCell);
     body.append(row);
   }
 }
@@ -66,9 +130,11 @@ async function refresh() {
     renderRegistrations(data.registrations);
     adminContent.hidden = false;
     adminMessage.textContent = "";
+    return true;
   } catch (error) {
     adminContent.hidden = true;
     adminMessage.textContent = error.message;
+    return false;
   }
 }
 
@@ -114,9 +180,9 @@ function addSnowflakes() {
     flake.className = "snowflake";
     flake.textContent = "✦";
     flake.style.left = `${Math.random() * 100}%`;
-    flake.style.opacity = `${0.2 + Math.random() * 0.5}`;
-    flake.style.fontSize = `${7 + Math.random() * 10}px`;
-    flake.style.animationDuration = `${10 + Math.random() * 15}s`;
+    flake.style.opacity = `${0.4 + Math.random() * 0.45}`;
+    flake.style.fontSize = `${9 + Math.random() * 9}px`;
+    flake.style.animationDuration = `${8 + Math.random() * 10}s`;
     flake.style.animationDelay = `${Math.random() * -20}s`;
     container.append(flake);
   }

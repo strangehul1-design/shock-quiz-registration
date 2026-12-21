@@ -33,6 +33,18 @@ test("Cloudflare auth accepts valid Telegram Mini App data and rejects tampering
   assert.equal(await verifyTelegramInitData(tampered.toString(), botToken), null);
 });
 
+test("Cloudflare auth includes Telegram's signature field in the HMAC check", async () => {
+  const initData = createInitData({ signature: "telegram-signature" });
+  assert.deepEqual(
+    await verifyTelegramInitData(initData, botToken),
+    { id: "123456789", username: "test_user" }
+  );
+
+  const tampered = new URLSearchParams(initData);
+  tampered.set("signature", "changed-signature");
+  assert.equal(await verifyTelegramInitData(tampered.toString(), botToken), null);
+});
+
 test("Cloudflare auth rejects expired Telegram Mini App data", async () => {
   const staleDate = String(Math.floor(Date.now() / 1000) - 86401);
   const initData = createInitData({ auth_date: staleDate });
